@@ -75,6 +75,7 @@ struct SeqRecord {
  * of query and subject sequences.
  */
 struct Hsp {
+    size_t subj_idx{0};              ///< Subject sequence index in database
     size_t query_start{0};           ///< Query start offset (0-based, inclusive)
     size_t query_end{0};             ///< Query end offset (0-based, exclusive)
     size_t subj_start{0};            ///< Subject start offset (0-based, inclusive)
@@ -82,10 +83,12 @@ struct Hsp {
     int64_t score{0};                ///< Raw alignment score
     Strand strand{Strand::Plus};     ///< Alignment strand (Plus or Minus)
     std::optional<std::string> query_align;  ///< Aligned query string with gaps if generated
+    std::optional<std::string> midline;      ///< Match/mismatch midline ('|' and ' ')
     std::optional<std::string> subj_align;   ///< Aligned subject string with gaps if generated
     std::optional<std::string> cigar;        ///< CIGAR string representation (e.g. 100M)
     size_t identities{0};            ///< Number of identical base matches
     size_t mismatches{0};            ///< Number of mismatching bases
+    size_t gap_opens{0};             ///< Number of gap opening events
     size_t gaps{0};                  ///< Number of gap characters
     double bit_score{0.0};           ///< Normalized bit score
     double evalue{0.0};              ///< Expectation value (E-value)

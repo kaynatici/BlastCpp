@@ -129,3 +129,32 @@
   - Two-hit rule: verified suppression of isolated seeds while retaining homologous regions.
   - Planted benchmark: planted 200-bp exact homologous sequence in a 20-kb random background, successfully recovering exact coordinates and score ($200 \times 2 = 400$).
 
+### Milestone Log: Part 4 (Banded Affine Gapped Extension & Overlap Removal)
+- **Banded Affine-Gap Local Alignment (`gapped.hpp`, `gapped.cpp`)**:
+  - Implements Gotoh's three-matrix dynamic programming ($H, E, F$) restricted to a diagonal band of half-width $W$ (default 32, total band $2W + 1$) around the seed HSP diagonal.
+  - Subwindow bounding: extracts a subwindow expanded by `flank` bases (default 100 bp) beyond seed HSP bounds on both sides, clipped to sequence ends.
+  - Memory efficiency: compact $O(\text{window\_len} \times (2W + 1))$ banded grid layout rather than full $m \times n$ allocation.
+- **NCBI Gap Cost Convention**:
+  - For an affine gap of length $n$, total deduction is:
+    $$\text{Cost}(n) = \text{gap\_open} + n \times \text{gap\_extend}$$
+  - In Gotoh recurrences with match/mismatch score maximization:
+    $$E(i, j) = \max\Big(H(i-1, j) - (\text{gap\_open} + \text{gap\_extend}),\; E(i-1, j) - \text{gap\_extend}\Big)$$
+    $$F(i, j) = \max\Big(H(i, j-1) - (\text{gap\_open} + \text{gap\_extend}),\; F(i, j-1) - \text{gap\_extend}\Big)$$
+    $$H(i, j) = \max\Big(0,\; H(i-1, j-1) + S(Q[i-1], S[j-1]),\; E(i, j),\; F(i, j)\Big)$$
+- **Full Traceback & Alignment Metadata**:
+  - Generates aligned query string (`query_align`) and subject string (`subj_align`) with `-` representing gap characters.
+  - Midline (`midline`): `'|'` for identical non-N bases, `' '` for mismatches, gaps, and wildcard N bases.
+  - CIGAR (`cigar`): compact run-length encoded operations (`M` for match/mismatch, `I` for insertion in query, `D` for deletion in query / insertion in subject).
+  - Accurate metrics: `identities`, `mismatches`, `gap_opens`, `gaps`, and exact 0-based half-open coordinates `[start, end)` on both sequences. Stripping `-` from aligned strings matches original sequence substrings identically.
+  - Rescoring identity: verified that `score_alignment(q_align, s_align, scoring)` reconstructs the DP score identically.
+- **Ambiguous 'N' Handling**:
+  - Bases encoded as `N` (code 4) never match any character (including another `N`) and always receive the mismatch penalty score.
+- **Overlap Removal & Deduplication**:
+  - `remove_overlapping_hsps`: sorts HSPs descending by score, maintaining accepted non-redundant alignments.
+  - Overlap rule: candidate HSP $C$ is dropped if its overlap with an accepted HSP $A$ on both query and subject ranges exceeds `max_overlap_fraction` (default 0.5):
+    $$\frac{|Q_C \cap Q_A|}{\min(|Q_C|, |Q_A|)} \ge 0.5 \quad\text{and}\quad \frac{|S_C \cap S_A|}{\min(|S_C|, |S_A|)} \ge 0.5$$
+- **Verification Reference (`tests/reference_sw.hpp`)**:
+  - Full $O(m \times n)$ Gotoh affine Smith-Waterman reference in tests directory.
+  - 1000+ randomized pairs tested (simulating substitutions, insertions, deletions); confirmed banded score == reference SW score whenever the optimal path remains within the band.
+
+

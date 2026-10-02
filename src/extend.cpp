@@ -170,6 +170,7 @@ std::vector<Hsp> search_ungapped(
                 );
 
                 if (hsp_opt.has_value() && hsp_opt->score >= options.min_score) {
+                    hsp_opt->subj_idx = current_subj;
                     furthest_q_end = std::max(furthest_q_end, static_cast<uint32_t>(hsp_opt->query_end));
                     hsps.push_back(std::move(*hsp_opt));
                 }
@@ -208,6 +209,7 @@ std::vector<Hsp> search_ungapped(
                     );
 
                     if (hsp_opt.has_value() && hsp_opt->score >= options.min_score) {
+                        hsp_opt->subj_idx = current_subj;
                         furthest_q_end = std::max(furthest_q_end, static_cast<uint32_t>(hsp_opt->query_end));
                         hsps.push_back(std::move(*hsp_opt));
                     }
