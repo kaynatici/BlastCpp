@@ -61,3 +61,25 @@
 - Defined core data models (`types.hpp`) and nucleotide encoding system (`encoding.hpp`, `encoding.cpp`).
 - Added unit tests for encoding and initial types, passing with Catch2.
 - Provided automated CI test runner script `scripts/check.sh`.
+
+### Milestone Log: Part 1 (FASTA I/O, Encoding & K-mer Packing)
+- **FASTA Parser (`fasta.hpp`, `fasta.cpp`)**:
+  - Implemented multi-record streaming parser (`read_fasta`) and file loader (`read_fasta_file`).
+  - Added line normalization: strips trailing Windows `\r` (CRLF compatibility), skips blank/whitespace lines.
+  - Case-normalization: lower-case letters normalized to upper-case representation.
+  - Non-sequence symbols: stripped gap characters (`-`) and translation stop asterisks (`*`).
+  - Ambiguity mapping: IUPAC ambiguity codes (`R, Y, S, W, K, M, B, D, H, V, N`) mapped to `CODE_N` (code 4).
+  - Header tokenizer: separates sequence identifier (first whitespace-delimited token) and description.
+  - Strict validation error handling (`FastaError`): throws on empty input, preamble before initial header, header without ID, record with empty sequence, and non-alphabetic characters (e.g. digits, punctuation).
+- **FASTA Writer (`write_fasta`, `write_fasta_file`)**:
+  - Supports configurable sequence line wrapping (default 60 columns) and unwrapped single-line export (width = 0).
+- **Nucleotide Encoding & Packing (`encoding.hpp`, `encoding.cpp`)**:
+  - `encode` and `decode` routines for conversion between ASCII strings and 1-byte code vectors.
+  - Reverse complement calculation (`reverse_complement`) retaining `N` as `N`, with mathematical identity verified (`revcomp(revcomp(x)) == x`).
+  - 2-bit k-mer packing (`pack_kmer`): packs valid k-mers ($4 \le k \le 31$) MSB-first into a 64-bit unsigned integer; returns `std::nullopt` on sequences with `N` or length $< k$.
+  - Rolling k-mer iteration (`for_each_kmer`, `extract_kmers`): extracts all valid `(position, packed_kmer)` tuples in $O(n)$ time using rolling bitwise operations `((packed << 2) & mask) | base`.
+  - Automated reset logic: a contiguous valid base counter automatically resets to zero on `N`, ensuring no k-mers overlapping `N` are yielded.
+- **Assumptions & Limitations**:
+  - Rejecting non-letter characters: numbers and symbols in sequence content raise explicit exceptions rather than being silently discarded.
+  - Single-word ID convention: NCBI-style multi-IDs (delimited by `|` or `\x01`) retain the full first whitespace token as `id` and the rest as `description`.
+  - Bit packing range: $k$ is constrained to $4 \le k \le 31$ so that $2k \le 62$ bits, fitting into a standard unsigned 64-bit integer without overflow.
