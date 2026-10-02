@@ -30,10 +30,12 @@ compile_commands.json
 *.so
 *.dylib
 
-# Data files (large datasets ignored, sample test files retained)
+# Data files (large datasets and indices ignored, sample test files retained)
 data/*.fa
 data/*.fasta
 data/*.fna
+data/*.bidx
+data/*.json
 data/*.tar.gz
 data/*.zip
 !data/.gitkeep

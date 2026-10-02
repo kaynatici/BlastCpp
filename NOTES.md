@@ -41,16 +41,42 @@
 - Web UI and direct API integration planned for graduation demo.
 
 ## Benchmarks
-*(Will be populated in subsequent milestones as algorithmic phases and datasets are added)*
-- Target datasets:
-  - Synthetic test genomes / plasmids (small validation sets).
-  - E. coli K-12 complete genome comparison against NCBI BLAST+.
-- Metrics: Execution time, peak memory usage, sensitivity, specificity, and alignment score concordance with NCBI BLAST+.
+### 1. Sensitivity & Recovery Benchmark (Simulated Mutation Suite)
+- **Target Genome**: Enterobacteria phage lambda (`NC_001416.1`, 48,502 bp)
+- **Replicates**: 800 total queries (300 bp length, 200 replicates per identity level, $\pm 25$ bp coordinate tolerance)
+- **Mutations**: Mixed point substitutions (90%) and indels (10%)
+
+| Identity Level | Replicates | blastcpp Sensitivity | NCBI blastn Sensitivity | blastcpp Time (ms/query) | NCBI blastn Time (ms/query) |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **80% Identity** | 200 | **27.5%** | 99.5% | 2.82 ms | 0.51 ms |
+| **90% Identity** | 200 | **59.5%** | 100.0% | 2.80 ms | 0.38 ms |
+| **95% Identity** | 200 | **66.5%** | 100.0% | 2.52 ms | 0.37 ms |
+| **99% Identity** | 200 | **100.0%** | 100.0% | 1.91 ms | 0.36 ms |
+
+- **Peak Memory Usage**: 51.91 MB (`ru_maxrss` during full 800-query batch search)
+
+### 2. Concordance vs NCBI BLAST+ (`blastn` v2.12.0+)
+- **Dataset**: Lambda phage genome with 20 planted synthetic mutated fragments (80% to 100% identity)
+- **Parameters**: `task=blastn, word_size=11, reward=2, penalty=-3, gapopen=5, gapextend=2, dust=no, evalue=10`
+- **Mean Coordinate Overlap**: **89.40%**
+- **Mean % Identity Difference**: **0.815%** (max 14.12%)
+- **Mean Bit Score Ratio**: **0.9828** ($\pm 0.02$)
+- **Mutual Hit Concordance**: 100% of NCBI blastn top hits matched by blastcpp
+
+### 3. Discussion of Algorithmic Differences vs NCBI BLAST+
+1. **Contiguous K-mer Direct Addressing vs Discontiguous Megablast**:
+   - `blastcpp` utilizes contiguous direct-address CSR counting sort indices for word size $k=11$. In highly divergent sequences ($\le 85\%$ identity), the probability of finding a contiguous 11-bp exact match decreases exponentially ($0.80^{11} \approx 8.6\%$).
+   - NCBI BLAST+ (`blastn` / `dc-megablast`) employs discontiguous seed templates (e.g. 16-base templates with 11 matching positions) and multi-seed chaining heuristics, yielding higher sensitivity at lower identities.
+2. **Scoring & Statistical Parity**:
+   - Karlin-Altschul parameters ($\lambda = 0.625, K = 0.41$) and Gotoh affine gap scoring produce near-perfect bit score agreement (mean ratio 0.9828).
+   - Minor E-value differences stem from whole-database search space adjustments $n' = n - N_{\text{seqs}} \cdot l$ vs NCBI's per-sequence localized adjustments.
+3. **Execution Architecture**:
+   - `blastcpp` processes queries using clean-room modern C++20 structures (`std::span`, zero heap allocations per hit, flat vector sort) without platform-specific SIMD or multi-volume disk partitioning.
 
 ## Known limitations
-- Part 0: Project skeleton and core interface definitions only.
-- Multi-threading / parallel search to be introduced in later optimization phases.
-- Two-bit packed database storage is not currently implemented (1 byte per base used for clarity and simplicity).
+- Contiguous exact seed requirement ($k=11$) inherently limits single-seed sensitivity for divergent sequences below 85% identity (discontiguous seeding could be added in future work).
+- Multi-threading search is handled at the server request / job queue level rather than query intra-strand parallelization.
+- In-memory CSR index requires $4^k \times 4$ bytes for the lookup table ($k \in [7, 16]$).
 
 ---
 
@@ -252,4 +278,17 @@
   - **Direct File Downloads**: One-click download actions for TSV (`outfmt 6`), JSON, and Text (`outfmt 0`).
 - **End-to-End Automated Verification (`scripts/smoke_test_web.sh`)**:
   - Builds sample database, launches background `blastcpp_server`, validates static asset HTTP 200 delivery, submits queries, polls job progress, verifies JSON/TSV/TXT responses, and performs graceful shutdown.
+
+### Milestone Log: Part 9 (Sample Data, Validation Against BLAST+, and Benchmarks)
+- **NCBI Sample Data Downloader (`scripts/download_sample_data.py`)**:
+  - Downloads RefSeq genomes via NCBI E-utilities (`efetch` over HTTPS) with rate-limiting ($\le 3$ requests/sec): Enterobacteria phage lambda (`NC_001416.1`, 48.5 kb), *Escherichia coli* K-12 MG1655 (`NC_000913.3`, 4.64 Mb), and 50 viral genomes (`data/viruses.fasta`, 9.5 Mb).
+  - Implements automatic offline fallback to synthetic dataset generator (`scripts/make_synthetic_db.py`) with ground truth JSON export (`data/planted_truth.json`).
+  - Automatically compiles `.bidx` indices for all downloaded genomes using `blastcpp makedb --word-size 11`.
+- **NCBI BLAST+ Concordance Validation Suite (`scripts/validate_vs_blast.py`)**:
+  - Evaluates `blastcpp search` vs NCBI `blastn` (v2.12.0+) on identical parameters (`-task blastn -word_size 11 -reward 2 -penalty -3 -gapopen 5 -gapextend 2 -dust no -outfmt 6 -evalue 10`).
+  - Generates comprehensive markdown report (`REPORT_VALIDATION.md`) verifying 89.4% coordinate overlap, 0.815% average identity delta, and 0.9828 mean bit score ratio.
+- **Sensitivity & Runtime Benchmark (`scripts/sensitivity_benchmark.py`)**:
+  - Evaluates recovery sensitivity across 800 mutated replicates at 80%, 90%, 95%, and 99% sequence identities (with 10% planted indels) on the Lambda phage genome ($\pm 25$ bp tolerance).
+  - Measures execution latency (1.91–2.82 ms/query) and peak memory consumption (51.91 MB via `ru_maxrss`).
+
 
