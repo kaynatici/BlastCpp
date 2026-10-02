@@ -22,6 +22,8 @@ endif()
 add_library(blastcpp_core
     src/encoding.cpp
     src/fasta.cpp
+    src/dust.cpp
+    src/index.cpp
 )
 
 target_include_directories(blastcpp_core PUBLIC
@@ -53,6 +55,8 @@ if(BUILD_TESTING)
     add_executable(blastcpp_tests
         tests/test_encoding.cpp
         tests/test_fasta.cpp
+        tests/test_dust.cpp
+        tests/test_index.cpp
     )
 
     target_link_libraries(blastcpp_tests PRIVATE

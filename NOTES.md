@@ -83,3 +83,34 @@
   - Rejecting non-letter characters: numbers and symbols in sequence content raise explicit exceptions rather than being silently discarded.
   - Single-word ID convention: NCBI-style multi-IDs (delimited by `|` or `\x01`) retain the full first whitespace token as `id` and the rest as `description`.
   - Bit packing range: $k$ is constrained to $4 \le k \le 31$ so that $2k \le 62$ bits, fitting into a standard unsigned 64-bit integer without overflow.
+
+### Milestone Log: Part 2 (Word Index, Database Storage & `makedb` CLI)
+- **Database Class (`index.hpp`, `index.cpp`)**:
+  - Encapsulates all sequence records concatenated into a contiguous single byte vector `std::vector<uint8_t> data_`.
+  - Stores boundary layout metadata: `seq_start[i]` and `seq_len[i]` as 32-bit unsigned integers along with sequence IDs and full description headers.
+  - Accessible properties: `num_sequences()`, `total_length()`, `sequence(seq_idx)`, `id(seq_idx)`, `description(seq_idx)`, `raw_data()`.
+  - Coordinates mapping: `global_to_local(uint32_t global_pos)` computes exact `(seq_idx, local_pos)` in $O(\log S)$ time via binary search (`std::upper_bound`) over `seq_start`. Out-of-bounds queries throw `std::out_of_range`.
+  - Enforces 4 GB database limit check: verifies that total concatenated length fits within `uint32_t` addressable range.
+- **CSR-Style WordIndex (`index.hpp`, `index.cpp`)**:
+  - Direct-address counting-sort index with an `offsets` array of size $4^k + 1$ and a contiguous `positions` array of 32-bit global positions.
+  - Direct-addressing range: $7 \le k \le 16$. Documented limit: $k < 7$ generates excessive false positives; $k > 16$ requires $> 4^{16}$ (4.29 billion) table entries exceeding typical memory budgets.
+  - Zero-allocation $O(1)$ lookup: `lookup(packed_kmer)` returns `std::span<const uint32_t>` pointing directly into the contiguous positions array.
+  - Strict filtering: k-mers never cross sequence boundaries and never overlap wildcard base `N`.
+  - Max-occurrence cap (`max_occ`, `--max-occ`): k-mers with frequency exceeding threshold are omitted from the index (default 0 = disabled).
+- **DUST Low-Complexity Masking (`dust.hpp`, `dust.cpp`)**:
+  - Implements the symmetric DUST score according to Morgulis et al. (2006): $S = \sum_t \frac{c(t)(c(t)-1)}{2}$, $\text{Score} = \frac{10 \cdot S}{L - 1}$ for 64-base windows.
+  - Low-complexity masking: replaces windows scoring $\ge 20.0$ (poly-A, dinucleotide, trinucleotide repeats) with `CODE_N`. High-complexity diverse sequences score $< 4.0$ and remain untouched.
+- **Binary Disk Serialization & Deserialization**:
+  - Structured binary format with 8-byte magic header (`"BLSTDB01"` for database index, `"BLSTSEQ1"` for database, `"BLSTIDX1"` for index), format version, parameter counts, and raw array dumps.
+  - Fast single-pass file loading via `std::ifstream::read`.
+  - Validates magic header and version on load, throwing descriptive runtime errors upon corruption or version mismatch.
+- **CLI Subcommand `makedb` (`main.cpp`)**:
+  - Command: `blastcpp makedb --in db.fasta --out db_prefix --word-size 11 [--max-occ 0]`.
+  - Reads FASTA, builds database and CSR index, saves serialized `.bidx` file, and prints summary statistics and execution time.
+- **Test Coverage (`test_index.cpp`, `test_dust.cpp`)**:
+  - Hand-made tiny database verified against naive exhaustive search across all $4^k$ k-mers.
+  - Verified absence of boundary-crossing and N-containing k-mers.
+  - Binary serialization round-trip equality and corruption rejection tests.
+  - Exact global-to-local binary search mapping verified across all sequences.
+  - DUST test cases for homopolymer repeats, dinucleotide repeats, trinucleotide repeats, and diverse sequences.
+

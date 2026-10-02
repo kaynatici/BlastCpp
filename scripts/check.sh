@@ -10,7 +10,7 @@ echo "Project Root: ${ROOT_DIR}"
 run_build_and_test() {
     local COMPILER_NAME="$1"
     local CXX_COMPILER="$2"
-    local BUILD_DIR="${ROOT_DIR}/build-${COMPILER_NAME}"
+    local BUILD_DIR="/tmp/blastcpp-build-${COMPILER_NAME}"
 
     echo ""
     echo "=========================================================="
