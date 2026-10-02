@@ -157,4 +157,36 @@
   - Full $O(m \times n)$ Gotoh affine Smith-Waterman reference in tests directory.
   - 1000+ randomized pairs tested (simulating substitutions, insertions, deletions); confirmed banded score == reference SW score whenever the optimal path remains within the band.
 
+### Milestone Log: Part 5 (Karlin-Altschul Statistics, Bit Scores & E-values)
+- **KarlinParams Lookup Table (`stats.hpp`, `stats.cpp`)**:
+  - Encapsulates scale parameter $\lambda$, search-space multiplier $K$, and relative entropy $H$.
+  - Supported scoring tables:
+    1. Gapped $+2/-3$ (gap open 5, gap extend 2): $\lambda = 0.625$, $K = 0.41$, $H = 0.78$
+       *TODO(verify): Source: NCBI BLAST+ `blast_stat.c` tables and NCBI BLAST documentation for $+2/-3$ nucleotide gapped scoring (gap 5/2).*
+    2. Ungapped $+2/-3$: $\lambda = 0.55$, $K = 0.21$, $H = 0.78$
+       *TODO(verify): Source: NCBI BLAST+ `blast_stat.c` tables and NCBI BLAST documentation for $+2/-3$ nucleotide ungapped scoring.*
+    3. Ungapped $+1/-3$: $\lambda = 1.374$, $K = 0.711$, $H = 1.307$
+       *TODO(verify): Source: NCBI BLAST+ `blast_stat.c` tables and NCBI BLAST documentation for $+1/-3$ nucleotide ungapped scoring.*
+  - Strict validation: querying any unsupported scoring combination throws `std::invalid_argument` explicitly enumerating the valid schemes without guessing.
+- **Bit Score Calculation**:
+  - Formula:
+    $$\text{bit\_score}(S) = \frac{\lambda S - \ln K}{\ln 2}$$
+  - Normalizes raw alignment scores independent of scoring system scale.
+- **Iterative Length Adjustment ($l$) & Effective Search Space**:
+  - Fixed-point iteration algorithm:
+    $$l_{k+1} = \frac{\ln(K \cdot m' \cdot n')}{H}$$
+    where $m' = \max(1.0, m - l_k)$ and $n' = \max(1.0, n - N_{\text{seqs}} \cdot l_k)$.
+  - Clamping: $l$ is clamped to ensure effective lengths $m' \ge 1$ and $n' \ge 1$, avoiding invalid logarithms.
+  - **Differences from NCBI BLAST+**:
+    - `blastcpp` computes a uniform average length adjustment over the entire database: $n' = n - N_{\text{seqs}} \cdot l$.
+    - NCBI BLAST (`blast_stat.c`) applies individualized adjustments $\max(1, L_i - l)$ per database subject sequence $i$ during final hit scoring, and uses finite-size edge correction factors for short queries.
+- **E-value Computation & Cutoff Trigger**:
+  - Formula:
+    $$E(S, m', n') = K \cdot m' \cdot n' \cdot e^{-\lambda S} \equiv m' \cdot n' \cdot 2^{-\text{bit\_score}}$$
+  - Score cutoff calculation:
+    $$S_{\text{cutoff}} = \left\lceil \frac{\ln(K \cdot m' \cdot n') - \ln(E_{\text{target}})}{\lambda} \right\rceil$$
+- **Future Expansion**:
+  - Documented TODO for Monte Carlo random-walk / island simulation to dynamically estimate $\lambda$ and $K$ for arbitrary user-defined nucleotide and protein scoring matrices.
+
+
 

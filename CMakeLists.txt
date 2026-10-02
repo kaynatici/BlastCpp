@@ -27,6 +27,7 @@ add_library(blastcpp_core
     src/seed.cpp
     src/extend.cpp
     src/gapped.cpp
+    src/stats.cpp
 )
 
 target_include_directories(blastcpp_core PUBLIC
@@ -63,6 +64,7 @@ if(BUILD_TESTING)
         tests/test_seed.cpp
         tests/test_extend.cpp
         tests/test_gapped.cpp
+        tests/test_stats.cpp
     )
 
     target_link_libraries(blastcpp_tests PRIVATE
