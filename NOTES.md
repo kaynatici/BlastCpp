@@ -188,5 +188,32 @@
 - **Future Expansion**:
   - Documented TODO for Monte Carlo random-walk / island simulation to dynamically estimate $\lambda$ and $K$ for arbitrary user-defined nucleotide and protein scoring matrices.
 
+### Milestone Log: Part 6 (Search Pipeline, Multi-Strand Alignment & Output Formats)
+- **Search Pipeline (`search.hpp`, `search.cpp`)**:
+  - `SearchParams` struct: encapsulates full configuration with validation for word size ($7 \le k \le 16$), scoring scheme, E-value threshold ($>0$), max target seqs ($>0$), x_drop, hit rule, band width, flank, strand (`Both`, `Plus`, `Minus`), dust masking, and max query length.
+  - End-to-end execution:
+    1. Query sequence validation and optional DUST low-complexity masking on query seeding sequence.
+    2. Multi-strand processing: evaluates Plus strand, Minus strand (reverse complement), or Both.
+    3. Seed finding via CSR `WordIndex` and diagonal hit grouping.
+    4. Ungapped X-drop extension with duplicate diagonal suppression.
+    5. Gapped extension trigger: ungapped HSPs meeting raw score cutoff are extended using banded affine Gotoh DP.
+    6. Overlap removal: deduplicates overlapping HSPs per subject and strand.
+    7. Statistical evaluation: computes bit scores and E-values using Karlin-Altschul parameters and effective database search space.
+    8. E-value filtering: discards hits with $E > E_{\text{threshold}}$.
+    9. Minus-strand coordinate conversion: converts reverse-complement coordinates back to query coordinates (query start < end, subject start > end).
+    10. Subject grouping & ranking: groups HSPs by subject, ranks subjects by lowest E-value / highest bit score, and truncates to `max_target_seqs`.
+- **Output Formats (`output.hpp`, `output.cpp`)**:
+  - `outfmt 6` (Tabular / TSV): 12 standard BLAST columns (`qseqid`, `sseqid`, `pident`, `length`, `mismatch`, `gapopen`, `qstart`, `qend`, `sstart`, `send`, `evalue`, `bitscore`) with 1-based inclusive coordinates and NCBI-style scientific notation for E-values.
+  - `outfmt 0` (Pairwise Text Alignment): human-readable report with hit headers (score in bits/raw, Expect, identities %, gaps, strand) and 60-column alignment blocks with 1-based coordinates.
+  - `JSON` format: structured hierarchical JSON output powered by `nlohmann/json` containing query metadata, database statistics, search parameters, and per-subject HSP arrays for web UI integration.
+- **CLI Subcommand `search` (`main.cpp`)**:
+  - `blastcpp search --db prefix --query q.fasta [--out file] [--outfmt 6|0|json] [--evalue 10] [--max-target-seqs 100] [--strand both|plus|minus] [--dust] [--xdrop 20] [--bandwidth 32]`
+  - Multi-query streaming: processes multiple FASTA records in sequence.
+- **End-to-End Integration Verification (`test_search.cpp`)**:
+  - Planted 500-bp mutated homolog in a 50-kb random database: confirmed detection on Plus strand in one subject and Minus strand in another with accurate coordinates and expected sequence identity (~95%).
+  - Unrelated random queries yield 0 hits at $E \le 10$.
+  - Validated outfmt 6 TSV column formatting, minus-strand coordinate conventions, pairwise text alignment formatting, and JSON parsing.
+
+
 
 

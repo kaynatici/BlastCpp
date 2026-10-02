@@ -2,59 +2,158 @@
 
 #include "blastcpp/types.hpp"
 #include "blastcpp/index.hpp"
+#include "blastcpp/seed.hpp"
 #include "blastcpp/extend.hpp"
+#include "blastcpp/gapped.hpp"
 #include "blastcpp/stats.hpp"
+#include "blastcpp/dust.hpp"
+#include <cstdint>
+#include <cstddef>
+#include <string>
 #include <vector>
-#include <span>
+#include <optional>
+#include <stdexcept>
 
 namespace blastcpp {
 
 /**
- * @brief Search options and thresholds for a BLAST run.
+ * @brief Search strand option.
  */
-struct SearchOptions {
-    ScoringParams scoring;
-    KarlinAltschulParams stats;
-    double evalue_threshold{10.0};
-    size_t max_target_seqs{500};
-    size_t max_hsps_per_target{5};
-    bool search_both_strands{true};
+enum class StrandOption {
+    Both,
+    Plus,
+    Minus
 };
 
 /**
- * @brief Search hit representing all HSPs found for a specific database sequence.
+ * @brief Parses strand option string ("both", "plus", "minus", "1", "2").
  */
-struct Hit {
-    size_t subj_idx{0};
-    std::string subj_id;
-    std::string subj_desc;
-    std::vector<Hsp> hsps;
+[[nodiscard]] StrandOption parse_strand_option(std::string_view strand_str);
+
+/**
+ * @brief Converts StrandOption enum to string ("both", "plus", "minus").
+ */
+[[nodiscard]] std::string to_string(StrandOption strand_opt);
+
+/**
+ * @brief Comprehensive configuration parameters for nucleotide search.
+ */
+struct SearchParams {
+    uint32_t word_size{11};                         ///< Seed k-mer word size (default 11)
+    ScoringScheme scoring{2, -3, 5, 2};             ///< Match reward, mismatch penalty, gap penalties
+    double evalue_threshold{10.0};                  ///< Maximum Expectation value threshold (default 10)
+    size_t max_target_seqs{100};                    ///< Maximum subject hits to retain per query (default 100)
+    int32_t x_drop_ungapped{20};                    ///< Ungapped X-dropoff threshold (default 20)
+    int32_t band_width{32};                         ///< Gapped alignment band half-width W (default 32)
+    int32_t flank{100};                             ///< Window flanking bases around seed HSP (default 100)
+    HitRule hit_rule{HitRule::SingleHit};           ///< Seeding extension strategy (SingleHit / TwoHit)
+    uint32_t window_a{40};                          ///< Window A for two-hit seeding rule (default 40)
+    StrandOption strand{StrandOption::Both};        ///< Strands to search (Both, Plus, Minus)
+    bool dust{true};                                ///< Enable DUST low-complexity masking for seeding (default true)
+    size_t max_query_length{10'000'000};            ///< Maximum allowed query sequence length
+    double max_overlap_fraction{0.5};               ///< HSP deduplication overlap threshold
+
+    /**
+     * @brief Validates all configuration parameters and throws descriptive error on invalid inputs.
+     */
+    void validate() const {
+        if (word_size < 7 || word_size > 16) {
+            throw std::invalid_argument("Word size must be between 7 and 16 inclusive for direct addressing (got: " + std::to_string(word_size) + ")");
+        }
+        scoring.validate();
+        if (evalue_threshold <= 0.0) {
+            throw std::invalid_argument("E-value threshold must be strictly positive (got: " + std::to_string(evalue_threshold) + ")");
+        }
+        if (max_target_seqs == 0) {
+            throw std::invalid_argument("max_target_seqs must be at least 1");
+        }
+        if (x_drop_ungapped <= 0) {
+            throw std::invalid_argument("Ungapped X-dropoff must be strictly positive (got: " + std::to_string(x_drop_ungapped) + ")");
+        }
+        if (band_width <= 0) {
+            throw std::invalid_argument("Band width must be strictly positive (got: " + std::to_string(band_width) + ")");
+        }
+        if (flank < 0) {
+            throw std::invalid_argument("Flank cannot be negative");
+        }
+        if (max_query_length == 0) {
+            throw std::invalid_argument("max_query_length must be at least 1");
+        }
+        if (max_overlap_fraction <= 0.0 || max_overlap_fraction > 1.0) {
+            throw std::invalid_argument("max_overlap_fraction must be in (0, 1] (got: " + std::to_string(max_overlap_fraction) + ")");
+        }
+    }
 };
 
 /**
- * @brief Complete result set for a single query search.
+ * @brief Aggregated alignment results for a single database subject sequence.
+ */
+struct SubjectHit {
+    size_t subj_idx{0};              ///< 0-based subject sequence index in database
+    std::string subj_id;             ///< Subject primary identifier
+    std::string subj_description;    ///< Full subject description header
+    size_t subj_length{0};           ///< Subject sequence length in bases
+    std::vector<Hsp> hsps;           ///< List of non-overlapping HSPs for this subject
+    int64_t max_score{0};            ///< Highest raw alignment score among HSPs
+    int64_t total_score{0};          ///< Sum of raw alignment scores of all HSPs
+    double best_bit_score{0.0};      ///< Highest normalized bit score
+    double lowest_evalue{0.0};       ///< Lowest (best) Expectation value among HSPs
+    double percent_identity{0.0};    ///< Percent identity of the best HSP
+    double query_coverage{0.0};      ///< Percent of query sequence covered by HSPs (0.0 - 100.0)
+};
+
+/**
+ * @brief Complete search results for a single query sequence.
  */
 struct QueryResult {
-    std::string query_id;
-    std::string query_desc;
-    size_t query_len{0};
-    std::vector<Hit> hits;
+    std::string query_id;            ///< Query sequence identifier
+    std::string query_description;   ///< Query description header
+    size_t query_length{0};          ///< Length of the query in bases
+    std::vector<SubjectHit> hits;    ///< Retained subject hits sorted by E-value / bit score
 };
 
 /**
- * @brief Executes a BLAST search for a query sequence against a pre-indexed database.
+ * @brief Executes the end-to-end nucleotide local alignment search pipeline for a query.
  *
- * @param query Query sequence record.
- * @param db Database sequences.
- * @param index Pre-built k-mer index of the database.
- * @param options Search options and filters.
- * @return QueryResult containing matching hits and HSPs.
+ * Pipeline:
+ *  1. Query encoding & optional DUST complexity masking for seeding.
+ *  2. Multi-strand search (Plus, Minus, or Both).
+ *  3. Seeding (CSR WordIndex) & diagonal grouping.
+ *  4. Ungapped X-drop extension & score cutoff filtering.
+ *  5. Banded affine-gap Smith-Waterman gapped extension.
+ *  6. Redundant HSP overlap removal.
+ *  7. Karlin-Altschul statistics (bit scores and E-values).
+ *  8. Minus-strand coordinate conversion (query start < end, subject start > end).
+ *  9. Grouping by subject, calculating summary metrics, sorting by lowest E-value,
+ *     and truncating to max_target_seqs.
+ *
+ * @param db Database containing subject sequences.
+ * @param index Pre-built CSR WordIndex for seeding.
+ * @param query_record Query sequence record.
+ * @param params Search configuration parameters.
+ * @return Populated QueryResult.
  */
-[[nodiscard]] QueryResult search_query(
-    const SeqRecord& query,
-    std::span<const SeqRecord> db,
-    const KmerIndex& index,
-    const SearchOptions& options
+[[nodiscard]] QueryResult search(
+    const Database& db,
+    const WordIndex& index,
+    const SeqRecord& query_record,
+    const SearchParams& params = {}
+);
+
+/**
+ * @brief Executes search across multiple query records.
+ *
+ * @param db Target database.
+ * @param index Pre-built CSR WordIndex.
+ * @param query_records Vector of query records.
+ * @param params Search configuration parameters.
+ * @return Vector of QueryResults (one per query).
+ */
+[[nodiscard]] std::vector<QueryResult> search_all(
+    const Database& db,
+    const WordIndex& index,
+    const std::vector<SeqRecord>& query_records,
+    const SearchParams& params = {}
 );
 
 } // namespace blastcpp

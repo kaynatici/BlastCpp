@@ -2,7 +2,10 @@
 #include "blastcpp/encoding.hpp"
 #include "blastcpp/fasta.hpp"
 #include "blastcpp/index.hpp"
+#include "blastcpp/search.hpp"
+#include "blastcpp/output.hpp"
 #include <iostream>
+#include <fstream>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -16,6 +19,7 @@ void print_global_help() {
               << "Usage: blastcpp <subcommand> [options]\n\n"
               << "Available subcommands:\n"
               << "  makedb     Build and format a binary BLAST database index from FASTA\n"
+              << "  search     Perform local nucleotide sequence alignment search\n"
               << "  help       Show this help message\n\n"
               << "Run 'blastcpp <subcommand> --help' for options specific to a subcommand.\n";
 }
@@ -28,6 +32,22 @@ void print_makedb_help() {
               << "  --word-size, -w, -k <N> Word size k for seed indexing (7..16, default: 11)\n"
               << "  --max-occ <N>           Max occurrence cap; drop k-mers with count > N (default: 0 = disabled)\n"
               << "  --help, -h              Show this help message\n";
+}
+
+void print_search_help() {
+    std::cout << "Usage: blastcpp search --db <db_prefix> --query <q.fasta> [options]\n\n"
+              << "Options:\n"
+              << "  --db, -d <prefix>         Target database index prefix / path (required)\n"
+              << "  --query, -q, -i <path>    Query FASTA sequence file (required)\n"
+              << "  --out, -o <path>          Output file (default: stdout)\n"
+              << "  --outfmt, -f <format>     Output format: 6 (TSV), 0 (pairwise), json (default: 6)\n"
+              << "  --evalue, -e <val>        Expectation value (E-value) threshold (default: 10.0)\n"
+              << "  --max-target-seqs <N>     Maximum number of aligned sequences to keep (default: 100)\n"
+              << "  --strand <strand>         Search strand: both, plus, minus (default: both)\n"
+              << "  --dust <yes|no>           Enable/disable DUST low-complexity masking for seeding (default: yes)\n"
+              << "  --xdrop <N>               Ungapped X-dropoff threshold (default: 20)\n"
+              << "  --bandwidth, -W <N>       Gapped alignment band half-width W (default: 32)\n"
+              << "  --help, -h                Show this help message\n";
 }
 
 int handle_makedb(int argc, char* argv[]) {
@@ -143,6 +163,167 @@ int handle_makedb(int argc, char* argv[]) {
     }
 }
 
+int handle_search(int argc, char* argv[]) {
+    std::string db_path;
+    std::string query_path;
+    std::string out_path;
+    blastcpp::OutputFormat out_fmt = blastcpp::OutputFormat::Tsv;
+    blastcpp::SearchParams params;
+
+    for (int i = 2; i < argc; ++i) {
+        std::string_view arg = argv[i];
+        if (arg == "--help" || arg == "-h" || arg == "-help") {
+            print_search_help();
+            return 0;
+        } else if (arg == "--db" || arg == "-db" || arg == "-d") {
+            if (i + 1 >= argc) {
+                std::cerr << "Error: " << arg << " requires a database prefix argument.\n";
+                return 1;
+            }
+            db_path = argv[++i];
+        } else if (arg == "--query" || arg == "-query" || arg == "-q" || arg == "-i") {
+            if (i + 1 >= argc) {
+                std::cerr << "Error: " << arg << " requires a query FASTA file path.\n";
+                return 1;
+            }
+            query_path = argv[++i];
+        } else if (arg == "--out" || arg == "-out" || arg == "-o") {
+            if (i + 1 >= argc) {
+                std::cerr << "Error: " << arg << " requires an output file path.\n";
+                return 1;
+            }
+            out_path = argv[++i];
+        } else if (arg == "--outfmt" || arg == "-outfmt" || arg == "-f") {
+            if (i + 1 >= argc) {
+                std::cerr << "Error: " << arg << " requires a format argument (6, 0, or json).\n";
+                return 1;
+            }
+            try {
+                out_fmt = blastcpp::parse_output_format(argv[++i]);
+            } catch (const std::exception& e) {
+                std::cerr << "Error: " << e.what() << "\n";
+                return 1;
+            }
+        } else if (arg == "--evalue" || arg == "-evalue" || arg == "-e") {
+            if (i + 1 >= argc) {
+                std::cerr << "Error: " << arg << " requires a numeric E-value threshold.\n";
+                return 1;
+            }
+            try {
+                params.evalue_threshold = std::stod(argv[++i]);
+            } catch (const std::exception&) {
+                std::cerr << "Error: invalid number for E-value: " << argv[i] << "\n";
+                return 1;
+            }
+        } else if (arg == "--max-target-seqs" || arg == "-max-target-seqs" || arg == "-max_target_seqs") {
+            if (i + 1 >= argc) {
+                std::cerr << "Error: " << arg << " requires an integer count argument.\n";
+                return 1;
+            }
+            try {
+                params.max_target_seqs = static_cast<size_t>(std::stoul(argv[++i]));
+            } catch (const std::exception&) {
+                std::cerr << "Error: invalid integer for max-target-seqs: " << argv[i] << "\n";
+                return 1;
+            }
+        } else if (arg == "--strand" || arg == "-strand") {
+            if (i + 1 >= argc) {
+                std::cerr << "Error: " << arg << " requires a strand argument (both, plus, or minus).\n";
+                return 1;
+            }
+            try {
+                params.strand = blastcpp::parse_strand_option(argv[++i]);
+            } catch (const std::exception& e) {
+                std::cerr << "Error: " << e.what() << "\n";
+                return 1;
+            }
+        } else if (arg == "--dust" || arg == "-dust") {
+            if (i + 1 >= argc) {
+                std::cerr << "Error: " << arg << " requires a boolean argument (yes/no).\n";
+                return 1;
+            }
+            std::string val = argv[++i];
+            if (val == "yes" || val == "true" || val == "1" || val == "on") {
+                params.dust = true;
+            } else if (val == "no" || val == "false" || val == "0" || val == "off") {
+                params.dust = false;
+            } else {
+                std::cerr << "Error: invalid value for --dust: " << val << " (expected yes or no).\n";
+                return 1;
+            }
+        } else if (arg == "--xdrop" || arg == "-xdrop") {
+            if (i + 1 >= argc) {
+                std::cerr << "Error: " << arg << " requires an integer X-dropoff value.\n";
+                return 1;
+            }
+            try {
+                params.x_drop_ungapped = std::stoi(argv[++i]);
+            } catch (const std::exception&) {
+                std::cerr << "Error: invalid integer for xdrop: " << argv[i] << "\n";
+                return 1;
+            }
+        } else if (arg == "--bandwidth" || arg == "-bandwidth" || arg == "-W") {
+            if (i + 1 >= argc) {
+                std::cerr << "Error: " << arg << " requires an integer band width.\n";
+                return 1;
+            }
+            try {
+                params.band_width = std::stoi(argv[++i]);
+            } catch (const std::exception&) {
+                std::cerr << "Error: invalid integer for bandwidth: " << argv[i] << "\n";
+                return 1;
+            }
+        } else {
+            std::cerr << "Error: unrecognized option '" << arg << "'. Run 'blastcpp search --help' for usage.\n";
+            return 1;
+        }
+    }
+
+    if (db_path.empty()) {
+        std::cerr << "Error: missing required database prefix (--db <db_prefix>).\n";
+        return 1;
+    }
+    if (query_path.empty()) {
+        std::cerr << "Error: missing required query file (--query <q.fasta>).\n";
+        return 1;
+    }
+
+    try {
+        params.validate();
+    } catch (const std::exception& e) {
+        std::cerr << "Error: " << e.what() << "\n";
+        return 1;
+    }
+
+    try {
+        blastcpp::DatabaseIndex db_idx = blastcpp::DatabaseIndex::load(db_path);
+        std::vector<blastcpp::SeqRecord> query_records = blastcpp::read_fasta_file(query_path);
+
+        std::vector<blastcpp::QueryResult> results = blastcpp::search_all(
+            db_idx.database(),
+            db_idx.index(),
+            query_records,
+            params
+        );
+
+        if (!out_path.empty()) {
+            std::ofstream ofs(out_path);
+            if (!ofs.is_open()) {
+                std::cerr << "Error: cannot open output file for writing: " << out_path << "\n";
+                return 1;
+            }
+            blastcpp::write_results(ofs, results, db_idx.database(), out_fmt);
+        } else {
+            blastcpp::write_results(std::cout, results, db_idx.database(), out_fmt);
+        }
+
+        return 0;
+    } catch (const std::exception& ex) {
+        std::cerr << "Error during search: " << ex.what() << "\n";
+        return 1;
+    }
+}
+
 } // anonymous namespace
 
 int main(int argc, char* argv[]) {
@@ -154,6 +335,8 @@ int main(int argc, char* argv[]) {
     std::string_view subcommand = argv[1];
     if (subcommand == "makedb") {
         return handle_makedb(argc, argv);
+    } else if (subcommand == "search") {
+        return handle_search(argc, argv);
     } else if (subcommand == "--help" || subcommand == "-h" || subcommand == "help") {
         print_global_help();
         return 0;

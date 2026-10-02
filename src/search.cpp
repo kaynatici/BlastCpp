@@ -1,0 +1,353 @@
+#include "blastcpp/search.hpp"
+#include "blastcpp/encoding.hpp"
+#include <algorithm>
+#include <map>
+#include <cmath>
+
+namespace blastcpp {
+
+StrandOption parse_strand_option(std::string_view strand_str) {
+    std::string s;
+    s.reserve(strand_str.size());
+    for (char c : strand_str) {
+        s.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+    }
+
+    if (s == "both" || s == "0") {
+        return StrandOption::Both;
+    }
+    if (s == "plus" || s == "1" || s == "+") {
+        return StrandOption::Plus;
+    }
+    if (s == "minus" || s == "2" || s == "-") {
+        return StrandOption::Minus;
+    }
+
+    throw std::invalid_argument("Unknown strand option: '" + std::string(strand_str) + "'. Expected 'both', 'plus', or 'minus'.");
+}
+
+std::string to_string(StrandOption strand_opt) {
+    switch (strand_opt) {
+        case StrandOption::Both:  return "both";
+        case StrandOption::Plus:  return "plus";
+        case StrandOption::Minus: return "minus";
+    }
+    return "both";
+}
+
+namespace {
+
+// Helper to calculate query coverage percent across non-overlapping intervals
+double compute_query_coverage(size_t query_len, const std::vector<Hsp>& hsps) {
+    if (query_len == 0 || hsps.empty()) {
+        return 0.0;
+    }
+
+    std::vector<std::pair<size_t, size_t>> intervals;
+    intervals.reserve(hsps.size());
+    for (const auto& h : hsps) {
+        intervals.emplace_back(h.query_start, h.query_end);
+    }
+
+    std::sort(intervals.begin(), intervals.end());
+
+    size_t covered_bases = 0;
+    size_t cur_start = intervals[0].first;
+    size_t cur_end = intervals[0].second;
+
+    for (size_t i = 1; i < intervals.size(); ++i) {
+        if (intervals[i].first <= cur_end) {
+            cur_end = std::max(cur_end, intervals[i].second);
+        } else {
+            covered_bases += (cur_end - cur_start);
+            cur_start = intervals[i].first;
+            cur_end = intervals[i].second;
+        }
+    }
+    covered_bases += (cur_end - cur_start);
+
+    return (static_cast<double>(covered_bases) * 100.0) / static_cast<double>(query_len);
+}
+
+// Single-strand gapped search given seed query and original query
+std::vector<Hsp> run_strand_search(
+    std::span<const uint8_t> seed_query,
+    std::span<const uint8_t> orig_query,
+    const Database& db,
+    const WordIndex& index,
+    const SearchParams& params,
+    Strand strand
+) {
+    ExtensionOptions ungapped_opts;
+    ungapped_opts.scoring = params.scoring;
+    ungapped_opts.x_dropoff = params.x_drop_ungapped;
+    ungapped_opts.seeding.hit_rule = params.hit_rule;
+    ungapped_opts.seeding.window_a = params.window_a;
+    ungapped_opts.min_score = 0;
+
+    GappedOptions gapped_opts;
+    gapped_opts.scoring = params.scoring;
+    gapped_opts.band_width = params.band_width;
+    gapped_opts.flank = params.flank;
+    gapped_opts.min_score = 0;
+    gapped_opts.max_overlap_fraction = params.max_overlap_fraction;
+
+    // 1. Seed lookup using seed_query (possibly DUST-masked)
+    std::vector<SeedHit> hits = find_seed_hits(seed_query, db, index);
+    if (hits.empty()) {
+        return {};
+    }
+
+    const uint32_t k = index.k();
+    const size_t num_hits = hits.size();
+    size_t i = 0;
+    std::vector<Hsp> ungapped_hsps;
+
+    // 2. Ungapped extension using unmasked orig_query
+    while (i < num_hits) {
+        const uint32_t current_subj = hits[i].subj_idx;
+        const int32_t current_diag = hits[i].diagonal;
+        size_t j = i + 1;
+        while (j < num_hits &&
+               hits[j].subj_idx == current_subj &&
+               hits[j].diagonal == current_diag) {
+            ++j;
+        }
+
+        const size_t diag_end = j;
+        std::span<const uint8_t> subject = db.sequence(current_subj);
+        uint32_t furthest_q_end = 0;
+
+        if (params.hit_rule == HitRule::SingleHit) {
+            for (size_t idx = i; idx < diag_end; ++idx) {
+                const auto& hit = hits[idx];
+                if (hit.q_pos < furthest_q_end) {
+                    continue;
+                }
+
+                auto hsp_opt = extend_seed_ungapped(
+                    orig_query,
+                    subject,
+                    hit.q_pos,
+                    hit.s_pos,
+                    k,
+                    params.scoring,
+                    params.x_drop_ungapped,
+                    strand
+                );
+
+                if (hsp_opt.has_value()) {
+                    hsp_opt->subj_idx = current_subj;
+                    furthest_q_end = std::max(furthest_q_end, static_cast<uint32_t>(hsp_opt->query_end));
+                    ungapped_hsps.push_back(std::move(*hsp_opt));
+                }
+            }
+        } else { // HitRule::TwoHit
+            for (size_t idx = i; idx < diag_end; ++idx) {
+                const auto& h1 = hits[idx];
+                if (h1.q_pos < furthest_q_end) {
+                    continue;
+                }
+
+                bool triggered = false;
+                for (size_t k_idx = idx + 1; k_idx < diag_end; ++k_idx) {
+                    const auto& h2 = hits[k_idx];
+                    if (h2.q_pos - h1.q_pos > params.window_a) {
+                        break;
+                    }
+                    if (h2.q_pos >= h1.q_pos + k) {
+                        triggered = true;
+                        break;
+                    }
+                }
+
+                if (triggered) {
+                    auto hsp_opt = extend_seed_ungapped(
+                        orig_query,
+                        subject,
+                        h1.q_pos,
+                        h1.s_pos,
+                        k,
+                        params.scoring,
+                        params.x_drop_ungapped,
+                        strand
+                    );
+
+                    if (hsp_opt.has_value()) {
+                        hsp_opt->subj_idx = current_subj;
+                        furthest_q_end = std::max(furthest_q_end, static_cast<uint32_t>(hsp_opt->query_end));
+                        ungapped_hsps.push_back(std::move(*hsp_opt));
+                    }
+                }
+            }
+        }
+
+        i = diag_end;
+    }
+
+    // 3. Gapped extension on unmasked orig_query
+    return extend_hsps_gapped(orig_query, db, ungapped_hsps, gapped_opts);
+}
+
+} // anonymous namespace
+
+QueryResult search(
+    const Database& db,
+    const WordIndex& index,
+    const SeqRecord& query_record,
+    const SearchParams& params
+) {
+    params.validate();
+
+    QueryResult result;
+    result.query_id = query_record.id;
+    result.query_description = query_record.description;
+    result.query_length = query_record.codes.size();
+
+    if (query_record.codes.size() < index.k() || db.empty() || index.empty()) {
+        return result;
+    }
+
+    if (query_record.codes.size() > params.max_query_length) {
+        throw std::invalid_argument("Query sequence length (" + std::to_string(query_record.codes.size()) +
+                                   ") exceeds maximum allowed length (" + std::to_string(params.max_query_length) + ")");
+    }
+
+    // 1. Prepare query representations (with optional DUST complexity masking for seeding)
+    std::vector<uint8_t> seed_query_plus;
+    if (params.dust) {
+        seed_query_plus = dust_mask(query_record.codes);
+    } else {
+        seed_query_plus = query_record.codes;
+    }
+
+    std::vector<Hsp> collected_hsps;
+    const size_t q_len = query_record.codes.size();
+
+    // 2. Plus strand search
+    if (params.strand == StrandOption::Both || params.strand == StrandOption::Plus) {
+        auto plus_hsps = run_strand_search(seed_query_plus, query_record.codes, db, index, params, Strand::Plus);
+        collected_hsps.insert(collected_hsps.end(),
+                             std::make_move_iterator(plus_hsps.begin()),
+                             std::make_move_iterator(plus_hsps.end()));
+    }
+
+    // 3. Minus strand search
+    if (params.strand == StrandOption::Both || params.strand == StrandOption::Minus) {
+        const auto seed_query_rc = reverse_complement(seed_query_plus);
+        const auto orig_query_rc = reverse_complement(query_record.codes);
+
+        auto minus_hsps = run_strand_search(seed_query_rc, orig_query_rc, db, index, params, Strand::Minus);
+
+        // Convert minus-strand HSP coordinates to standard original query coordinates
+        for (auto& h : minus_hsps) {
+            h.strand = Strand::Minus;
+            const size_t rc_start = h.query_start;
+            const size_t rc_end = h.query_end;
+            h.query_start = q_len - rc_end;
+            h.query_end = q_len - rc_start;
+            collected_hsps.push_back(std::move(h));
+        }
+    }
+
+    // 4. Overlap removal across all candidate HSPs
+    remove_overlapping_hsps(collected_hsps, params.max_overlap_fraction);
+
+    // 5. Statistical scoring (bit score and E-value)
+    const auto karlin_params = get_karlin_params(params.scoring, AlignmentType::Gapped);
+    const auto eff = compute_effective_lengths(q_len, db.total_length(), db.num_sequences(), karlin_params);
+
+    std::vector<Hsp> filtered_hsps;
+    filtered_hsps.reserve(collected_hsps.size());
+
+    for (auto& h : collected_hsps) {
+        h.bit_score = compute_bit_score(h.score, karlin_params);
+        h.evalue = compute_evalue(h.score, eff.m_eff, eff.n_eff, karlin_params);
+
+        if (h.evalue <= params.evalue_threshold) {
+            filtered_hsps.push_back(std::move(h));
+        }
+    }
+
+    if (filtered_hsps.empty()) {
+        return result;
+    }
+
+    // 6. Group HSPs by subject sequence index
+    std::map<size_t, std::vector<Hsp>> subject_groups;
+    for (auto& h : filtered_hsps) {
+        subject_groups[h.subj_idx].push_back(std::move(h));
+    }
+
+    // 7. Build SubjectHit summaries
+    result.hits.reserve(subject_groups.size());
+    for (auto& [s_idx, s_hsps] : subject_groups) {
+        // Sort HSPs within subject by score descending
+        std::sort(s_hsps.begin(), s_hsps.end(), [](const Hsp& a, const Hsp& b) {
+            return a.score > b.score;
+        });
+
+        SubjectHit hit;
+        hit.subj_idx = s_idx;
+        hit.subj_id = std::string(db.id(s_idx));
+        hit.subj_description = std::string(db.description(s_idx));
+        hit.subj_length = db.seq_len(s_idx);
+        hit.max_score = s_hsps.front().score;
+        hit.best_bit_score = s_hsps.front().bit_score;
+        hit.lowest_evalue = s_hsps.front().evalue;
+
+        int64_t sum_score = 0;
+        for (const auto& h : s_hsps) {
+            sum_score += h.score;
+            if (h.evalue < hit.lowest_evalue) {
+                hit.lowest_evalue = h.evalue;
+            }
+            if (h.bit_score > hit.best_bit_score) {
+                hit.best_bit_score = h.bit_score;
+            }
+        }
+        hit.total_score = sum_score;
+
+        const auto& best_hsp = s_hsps.front();
+        const size_t align_len = best_hsp.query_align.has_value() ? best_hsp.query_align->size() : (best_hsp.query_end - best_hsp.query_start);
+        hit.percent_identity = (align_len > 0) ? (static_cast<double>(best_hsp.identities) * 100.0 / static_cast<double>(align_len)) : 0.0;
+        hit.query_coverage = compute_query_coverage(q_len, s_hsps);
+        hit.hsps = std::move(s_hsps);
+
+        result.hits.push_back(std::move(hit));
+    }
+
+    // 8. Sort subject hits by lowest E-value ascending, then best bit score descending
+    std::sort(result.hits.begin(), result.hits.end(), [](const SubjectHit& a, const SubjectHit& b) {
+        if (a.lowest_evalue != b.lowest_evalue) {
+            return a.lowest_evalue < b.lowest_evalue;
+        }
+        if (a.best_bit_score != b.best_bit_score) {
+            return a.best_bit_score > b.best_bit_score;
+        }
+        return a.total_score > b.total_score;
+    });
+
+    // 9. Keep at most max_target_seqs
+    if (result.hits.size() > params.max_target_seqs) {
+        result.hits.resize(params.max_target_seqs);
+    }
+
+    return result;
+}
+
+std::vector<QueryResult> search_all(
+    const Database& db,
+    const WordIndex& index,
+    const std::vector<SeqRecord>& query_records,
+    const SearchParams& params
+) {
+    std::vector<QueryResult> results;
+    results.reserve(query_records.size());
+    for (const auto& qrec : query_records) {
+        results.push_back(search(db, index, qrec, params));
+    }
+    return results;
+}
+
+} // namespace blastcpp

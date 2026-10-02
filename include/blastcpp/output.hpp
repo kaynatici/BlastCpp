@@ -1,33 +1,69 @@
 #pragma once
 
 #include "blastcpp/search.hpp"
+#include <string>
+#include <string_view>
 #include <ostream>
+#include <vector>
 
 namespace blastcpp {
 
 /**
- * @brief Output format types supported by the blastcpp CLI and library.
+ * @brief Output formatting options.
  */
 enum class OutputFormat {
-    Pairwise,  ///< Standard BLAST pairwise text alignment format (BLAST outfmt 0 style)
-    Tabular,   ///< Tab-delimited format (BLAST outfmt 6 style)
-    Json       ///< Structured JSON output for web UI / APIs
+    Pairwise,  ///< outfmt 0: Standard pairwise text alignment report
+    Tsv,       ///< outfmt 6: Tab-separated tabular columns
+    Json       ///< json: Structured JSON output for web frontend
 };
 
 /**
- * @brief Formats query results as a tab-separated report (similar to BLAST outfmt 6).
- *
- * @param results Query search results.
- * @param out Output stream.
+ * @brief Parses output format string ("6", "0", "json", "tsv", "pairwise").
  */
-void print_tabular(const QueryResult& results, std::ostream& out);
+[[nodiscard]] OutputFormat parse_output_format(std::string_view fmt_str);
 
 /**
- * @brief Formats query results as pairwise alignments (similar to BLAST outfmt 0).
+ * @brief Formats an Expectation value (E-value) following standard BLAST conventions.
  *
- * @param results Query search results.
- * @param out Output stream.
+ * Examples: 0.0, 2e-45, 1.5e-04, 0.05, 12.5.
  */
-void print_pairwise(const QueryResult& results, std::ostream& out);
+[[nodiscard]] std::string format_evalue(double evalue);
+
+/**
+ * @brief Formats a normalized bit score to 1 decimal place (e.g. "91.5").
+ */
+[[nodiscard]] std::string format_bitscore(double bit_score);
+
+/**
+ * @brief Formats percent identity to 2 decimal places (e.g. "100.00").
+ */
+[[nodiscard]] std::string format_pident(double pident);
+
+/**
+ * @brief Writes outfmt 6 TSV columns for a QueryResult.
+ *
+ * Columns: qseqid sseqid pident length mismatch gapopen qstart qend sstart send evalue bitscore
+ */
+void write_outfmt6(std::ostream& os, const QueryResult& result);
+
+/**
+ * @brief Writes outfmt 0 pairwise human-readable alignment report.
+ */
+void write_outfmt0(std::ostream& os, const QueryResult& result, const Database& db);
+
+/**
+ * @brief Writes JSON representation for web frontend.
+ */
+void write_json(std::ostream& os, const QueryResult& result);
+
+/**
+ * @brief Writes multiple query results in the specified format.
+ */
+void write_results(
+    std::ostream& os,
+    const std::vector<QueryResult>& results,
+    const Database& db,
+    OutputFormat format
+);
 
 } // namespace blastcpp

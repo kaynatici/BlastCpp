@@ -18,6 +18,14 @@ else()
     target_compile_options(blastcpp_warnings INTERFACE -Wall -Wextra -Wpedantic -Werror)
 endif()
 
+# Dependencies
+include(FetchContent)
+FetchContent_Declare(
+    nlohmann_json
+    URL https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz
+)
+FetchContent_MakeAvailable(nlohmann_json)
+
 # Core library
 add_library(blastcpp_core
     src/encoding.cpp
@@ -28,6 +36,8 @@ add_library(blastcpp_core
     src/extend.cpp
     src/gapped.cpp
     src/stats.cpp
+    src/search.cpp
+    src/output.cpp
 )
 
 target_include_directories(blastcpp_core PUBLIC
@@ -35,7 +45,7 @@ target_include_directories(blastcpp_core PUBLIC
     $<INSTALL_INTERFACE:include>
 )
 
-target_link_libraries(blastcpp_core PRIVATE blastcpp_warnings)
+target_link_libraries(blastcpp_core PUBLIC nlohmann_json::nlohmann_json PRIVATE blastcpp_warnings)
 
 # CLI executable
 add_executable(blastcpp
@@ -47,7 +57,6 @@ target_link_libraries(blastcpp PRIVATE blastcpp_core blastcpp_warnings)
 # Tests
 option(BUILD_TESTING "Build tests" ON)
 if(BUILD_TESTING)
-    include(FetchContent)
     FetchContent_Declare(
         Catch2
         URL https://github.com/catchorg/Catch2/archive/refs/tags/v3.5.4.tar.gz
@@ -65,6 +74,7 @@ if(BUILD_TESTING)
         tests/test_extend.cpp
         tests/test_gapped.cpp
         tests/test_stats.cpp
+        tests/test_search.cpp
     )
 
     target_link_libraries(blastcpp_tests PRIVATE
