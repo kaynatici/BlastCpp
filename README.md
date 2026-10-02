@@ -44,16 +44,69 @@ blastcpp/
 ```bash
 # Configure and build
 cmake -B build -S . -DCMAKE_BUILD_TYPE=Release
-cmake --build build
+cmake --build build -j$(nproc)
 
-# Run unit tests
+# Run unit tests (50 test cases)
 ctest --test-dir build --output-on-failure
 
-# Or run tests directly
+# Or run test binary directly
 ./build/blastcpp_tests
 ```
 
-### Run CI Check Script
+### Run Full Cross-Compiler CI Checks & ThreadSanitizer
 ```bash
+# Automated GCC + Clang check
 ./scripts/check.sh
+
+# Web frontend smoke test
+./scripts/smoke_test_web.sh
 ```
+
+## Usage
+
+### 1. Build Database Index (`makedb`)
+```bash
+./build/blastcpp makedb --in data/sample_ecoli.fasta --out data/ecoli --word-size 11
+```
+
+### 2. Search from Command Line (`search`)
+```bash
+# Tabular BLAST format (outfmt 6)
+./build/blastcpp search --db data/ecoli --query query.fasta --outfmt 6
+
+# Pairwise alignment report (outfmt 0)
+./build/blastcpp search --db data/ecoli --query query.fasta --outfmt 0
+
+# JSON export for pipelines
+./build/blastcpp search --db data/ecoli --query query.fasta --outfmt json --out results.json
+```
+
+### 3. Start Web UI & REST Job Server (`blastcpp_server`)
+```bash
+./build/blastcpp_server --data-dir data --web-dir web --port 8080
+```
+Open your web browser at **`http://localhost:8080/`**.
+
+## Manual Web Testing Steps
+1. **Prepare Database**:
+   ```bash
+   ./build/blastcpp makedb --in data/sample_ecoli.fasta --out data/sample_ecoli --word-size 11
+   ```
+2. **Start Server**:
+   ```bash
+   ./build/blastcpp_server --data-dir data --web-dir web --port 8080
+   ```
+3. **Open Browser**: Navigate to `http://localhost:8080/`.
+4. **Test Query Input**:
+   - Click **"Örnek Sorgu"** to auto-fill a valid test sequence.
+   - Or paste a FASTA formatted sequence into the textarea.
+   - Or click **"FASTA Dosyası Yükle"** to load a local `.fasta` file.
+5. **Adjust Parameters**:
+   - Expand **"Gelişmiş Arama Ayarları"** to configure Word Size ($k$), E-value cutoff, Strand (`both`, `plus`, `minus`), or DUST filtering.
+6. **Execute Search**:
+   - Click **"BLAST Arama Yap"**.
+   - Observe real-time progress bar and stage updates on `results.html`.
+   - Inspect the **Sorgu Özeti**, interactive **Grafiksel Özet (SVG)**, sortable **Sonuç Tablosu**, and monospace **Hizalama Detayları**.
+7. **Download Outputs**:
+   - Click **"TSV İndir"**, **"JSON İndir"**, or **"Metin (TXT) İndir"** to verify file exports.
+

@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>blastcpp - Nükleotid BLAST Arama Motoru</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header class="navbar">
+        <a href="index.html" class="brand">
+            <div class="brand-icon">B</div>
+            <div class="brand-text">
+                <h1>blastcpp</h1>
+                <span>Nükleotid BLAST Arama Motoru (C++20)</span>
+            </div>
+        </a>
+        <nav class="nav-links">
+            <a href="index.html" class="nav-link">Yeni Arama</a>
+            <a href="/api/databases" target="_blank" class="nav-link">Veritabanları (JSON)</a>
+        </nav>
+    </header>
+
+    <main class="container">
+        <div id="error-banner" class="alert alert-danger" style="display: none;" role="alert">
+            <span id="error-message"></span>
+        </div>
+
+        <form id="blast-form" novalidate>
+            <!-- Query Sequence Input Card -->
+            <div class="card">
+                <div class="card-title">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                    Sorgu Dizisi Girin
+                </div>
+
+                <div class="form-group">
+                    <label for="query-input" class="form-label">FASTA başlığı veya doğrudan nükleotid dizisi (A, C, G, T, N)</label>
+                    <textarea id="query-input" class="form-control" placeholder=">örnek_dizi&#10;GATTACAGATTACAGATTACAGATTACAGATTACA..." rows="8" required></textarea>
+                    <div class="form-hint" id="query-stats">0 baz girildi (Maksimum 100.000 baz)</div>
+                </div>
+
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+                    <div class="btn-group">
+                        <label for="file-upload" class="btn btn-secondary btn-sm" style="margin: 0; cursor: pointer;">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                            FASTA Dosyası Yükle
+                        </label>
+                        <input type="file" id="file-upload" accept=".fasta,.fa,.fna,.txt" style="display: none;">
+                        <button type="button" id="btn-sample" class="btn btn-secondary btn-sm">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><circle cx="11.5" cy="14.5" r="2.5"></circle><path d="M13.25 16.25L16 19"></path></svg>
+                            Örnek Sorgu
+                        </button>
+                    </div>
+                    <button type="button" id="btn-clear" class="btn btn-secondary btn-sm">Temizle</button>
+                </div>
+            </div>
+
+            <!-- Database Selection Card -->
+            <div class="card">
+                <div class="card-title">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg>
+                    Hedef Veritabanı Seçimi
+                </div>
+
+                <div class="form-group">
+                    <label for="db-select" class="form-label">Arama Yapılacak Veritabanı</label>
+                    <select id="db-select" class="form-control" required>
+                        <option value="" disabled selected>Veritabanları yükleniyor...</option>
+                    </select>
+                    <div class="form-hint" id="db-details">Yüklü veritabanı bilgileri sunucudan alınıyor.</div>
+                </div>
+            </div>
+
+            <!-- Advanced Parameters Collapsible -->
+            <details class="advanced-settings">
+                <summary>
+                    ⚙️ Gelişmiş Arama Ayarları (İsteğe Bağlı)
+                </summary>
+                <div class="advanced-content">
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label for="param-wordsize" class="form-label">Kelime Boyutu (Word Size, k)</label>
+                            <input type="number" id="param-wordsize" class="form-control" value="11" min="7" max="16">
+                            <div class="form-hint">Doğrudan indeksleme için 7 ile 16 arası (Varsayılan: 11)</div>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="param-evalue" class="form-label">Beklenti Değeri Eşiği (E-value)</label>
+                            <input type="number" id="param-evalue" class="form-control" value="10.0" step="any" min="0.0000000001">
+                            <div class="form-hint">İstatiksel anlamlılık üst sınırı (Varsayılan: 10)</div>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="param-strand" class="form-label">İplikçik Seçimi (Strand)</label>
+                            <select id="param-strand" class="form-control">
+                                <option value="both" selected>Her İki İplikçik (Both)</option>
+                                <option value="plus">Sadece Artı İplikçik (Plus)</option>
+                                <option value="minus">Sadece Eksi İplikçik (Minus)</option>
+                            </select>
+                            <div class="form-hint">Sorgunun ters tümleyeni de taranır</div>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="param-max-targets" class="form-label">Maksimum Hedef Dizi Sayısı</label>
+                            <input type="number" id="param-max-targets" class="form-control" value="100" min="1" max="10000">
+                            <div class="form-hint">Raporlanacak en iyi sonuç sayısı (Varsayılan: 100)</div>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="param-xdrop" class="form-label">X-dropoff Eşiği (Ungapped)</label>
+                            <input type="number" id="param-xdrop" class="form-control" value="20" min="1" max="100">
+                            <div class="form-hint">Boşluksuz uzatma durdurma düşüşü (Varsayılan: 20)</div>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="param-bandwidth" class="form-label">Bant Yarı-Genişliği (Band Width, W)</label>
+                            <input type="number" id="param-bandwidth" class="form-control" value="32" min="1" max="500">
+                            <div class="form-hint">Bantlı hizalama aralığı 2W+1 (Varsayılan: 32)</div>
+                        </div>
+                    </div>
+
+                    <div class="form-group" style="margin-top: 1rem;">
+                        <label style="display: inline-flex; align-items: center; gap: 0.5rem; cursor: pointer; font-size: 0.875rem; font-weight: 500;">
+                            <input type="checkbox" id="param-dust" checked style="width: 16px; height: 16px;">
+                            DUST Düşük Karmaşıklık Filtresini Etkinleştir (Tohumlama aşamasında basit tekrarları maskeler)
+                        </label>
+                    </div>
+                </div>
+            </details>
+
+            <!-- Submit Button Card -->
+            <div style="display: flex; justify-content: flex-end; gap: 1rem; align-items: center;">
+                <button type="submit" id="btn-submit" class="btn btn-primary" style="padding: 0.75rem 2rem; font-size: 1rem;">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                    BLAST Arama Yap
+                </button>
+            </div>
+        </form>
+    </main>
+
+    <footer class="footer">
+        <p>blastcpp &copy; 2026 — Modern C++20 Clean-Room Nucleotide Sequence Alignment Engine</p>
+    </footer>
+
+    <script src="app.js"></script>
+</body>
+</html>

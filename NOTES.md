@@ -231,3 +231,25 @@
   - Exhaustive input validation testing with Turkish error messages.
   - Concurrent submission of 8 simultaneous jobs with 100% completion success.
   - Verified under ThreadSanitizer (TSan) with zero data races and zero memory issues.
+
+### Milestone Log: Part 8 (Web Frontend - Pure Static HTML/CSS/Vanilla JS with Turkish UI)
+- **Zero-Dependency Architecture (`web/`)**:
+  - Pure HTML5, CSS3, and modern vanilla JavaScript without any external frameworks, npm build steps, or CDN requests. Operates 100% offline.
+- **Search Portal (`web/index.html`, `web/app.js`)**:
+  - FASTA sequence input with real-time base pair counting and live character validation.
+  - Client-side file upload support using `FileReader` API for `.fasta`, `.fa`, `.fna`, `.txt` files.
+  - Dynamic database selector populated from `/api/databases`.
+  - One-click "Örnek Sorgu" sample query loader.
+  - Collapsible advanced parameter controls: Word size ($k \in [7, 16]$), E-value threshold, Strand selection, DUST low-complexity filter, Match/Mismatch (+2/-3), Gap penalties (5/2), X-dropoff (20), Band width (32).
+  - Client-side validation displaying friendly Turkish error banners.
+  - Asynchronous submission via `POST /api/blast` with redirection to `results.html?job=<id>`.
+- **NCBI-Style Results Interface (`web/results.html`, `web/app.js`)**:
+  - Asynchronous 1-second polling of `/api/jobs/{id}` displaying animated progress bar and stage descriptions.
+  - **Sorgu ve Veritabanı Özeti**: Query metadata, length, database volume, and total hit count.
+  - **Grafiksel Özet (Visual SVG Distribution Map)**: Query coordinate ruler with color-coded bit-score alignment tracks ($\ge 200$, $80\text{--}200$, $50\text{--}80$, $40\text{--}50$, $<40$), hover tooltips, and click-to-scroll navigation.
+  - **Sonuç Tablosu**: Multi-column sortable table (Subject ID, Description, Max Score, Total Score, Query Coverage %, E-value, % Identity) with direct alignment anchors.
+  - **Hizalama Detayları**: Monospace 60-column pairwise blocks with coordinate indices, midline match indicators, highlighted mismatches, and visual gap markers.
+  - **Direct File Downloads**: One-click download actions for TSV (`outfmt 6`), JSON, and Text (`outfmt 0`).
+- **End-to-End Automated Verification (`scripts/smoke_test_web.sh`)**:
+  - Builds sample database, launches background `blastcpp_server`, validates static asset HTTP 200 delivery, submits queries, polls job progress, verifies JSON/TSV/TXT responses, and performs graceful shutdown.
+
