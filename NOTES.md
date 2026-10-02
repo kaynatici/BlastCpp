@@ -207,13 +207,27 @@
   - `outfmt 0` (Pairwise Text Alignment): human-readable report with hit headers (score in bits/raw, Expect, identities %, gaps, strand) and 60-column alignment blocks with 1-based coordinates.
   - `JSON` format: structured hierarchical JSON output powered by `nlohmann/json` containing query metadata, database statistics, search parameters, and per-subject HSP arrays for web UI integration.
 - **CLI Subcommand `search` (`main.cpp`)**:
-  - `blastcpp search --db prefix --query q.fasta [--out file] [--outfmt 6|0|json] [--evalue 10] [--max-target-seqs 100] [--strand both|plus|minus] [--dust] [--xdrop 20] [--bandwidth 32]`
-  - Multi-query streaming: processes multiple FASTA records in sequence.
-- **End-to-End Integration Verification (`test_search.cpp`)**:
-  - Planted 500-bp mutated homolog in a 50-kb random database: confirmed detection on Plus strand in one subject and Minus strand in another with accurate coordinates and expected sequence identity (~95%).
-  - Unrelated random queries yield 0 hits at $E \le 10$.
-  - Validated outfmt 6 TSV column formatting, minus-strand coordinate conventions, pairwise text alignment formatting, and JSON parsing.
-
-
-
-
+### Milestone Log: Part 7 (HTTP API, Job Queue, ThreadPool & Server)
+- **Asynchronous Search Progress Tracking (`search.hpp`, `search.cpp`)**:
+  - Added non-breaking `ProgressCallback` typedef and optional parameter `ProgressCallback progress_cb = nullptr` to `search()` and `search_all()`.
+  - Dispatches progress updates at stage boundaries (`encoding`, `seeding`, `gapped`, `stats`, `complete`).
+- **Thread-Safe Architecture (`server.hpp`, `server.cpp`)**:
+  - `DatabaseRegistry`: Scans `--data-dir` for pre-indexed `.bidx` files and loads them into memory once. Database/index objects are immutable and shared read-only across concurrent requests without locks during search execution.
+  - `ThreadPool`: Fixed-size worker pool based on C++20 threading primitives (`std::thread`, `std::queue`, `std::mutex`, `std::condition_variable`) with graceful shutdown.
+  - `JobManager`: Thread-safe job store generating UUID v4 job IDs. Dispatches asynchronous alignment jobs to the thread pool and automatically purges expired jobs older than 1 hour.
+- **REST Endpoints & HTTP Server (`cpp-httplib`, `nlohmann/json`)**:
+  - `GET /api/databases`: Lists registered databases with sequence counts, total base pairs, and k-mer word sizes.
+  - `POST /api/blast`: Validates JSON payloads, nucleotide sequences, FASTA formatting, database existence, and parameter ranges.
+    - Turkish error messages on invalid input (HTTP 400): e.g. `"Geçersiz karakter bulundu"`, `"Sorgu dizisi çok uzun (maksimum 100000 baz)"`, `"Sorgu dizisi boş olamaz"`, `"Belirtilen veritabanı bulunamadı"`, `"Geçersiz kelime boyutu"`, `"Geçersiz E-değeri parametresi"`.
+    - Returns `{"job_id": "<uuid>"}` on valid job submission.
+  - `GET /api/jobs/{id}`: Returns real-time execution status (`queued`, `running`, `done`, `error`) and numeric progress (0–100%).
+  - `GET /api/jobs/{id}/result?format=json|tsv|txt`: Returns results formatted as JSON, outfmt 6 TSV, or outfmt 0 pairwise text alignment.
+  - Static file hosting: Serves frontend assets directly from `web/` directory.
+- **CLI Executable `blastcpp_server` (`server_main.cpp`)**:
+  - Command: `blastcpp_server --data-dir data --port 8080 [--host 0.0.0.0] [--web-dir web] [--threads N] [--max-query N]`
+  - Supports clean shutdown via SIGINT/SIGTERM signal handling.
+- **Integration Tests & Verification (`test_server.cpp`)**:
+  - Dynamic random port binding test with asynchronous client polling.
+  - Exhaustive input validation testing with Turkish error messages.
+  - Concurrent submission of 8 simultaneous jobs with 100% completion success.
+  - Verified under ThreadSanitizer (TSan) with zero data races and zero memory issues.

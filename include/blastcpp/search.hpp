@@ -7,12 +7,14 @@
 #include "blastcpp/gapped.hpp"
 #include "blastcpp/stats.hpp"
 #include "blastcpp/dust.hpp"
+#include <functional>
 #include <cstdint>
 #include <cstddef>
 #include <string>
 #include <vector>
 #include <optional>
 #include <stdexcept>
+
 
 namespace blastcpp {
 
@@ -113,6 +115,13 @@ struct QueryResult {
 };
 
 /**
+ * @brief Callback for search progress updates.
+ * @param fraction Progress fraction between 0.0 and 1.0.
+ * @param stage Current search stage name ("seeding", "ungapped", "gapped", "stats", "complete").
+ */
+using ProgressCallback = std::function<void(double fraction, std::string_view stage)>;
+
+/**
  * @brief Executes the end-to-end nucleotide local alignment search pipeline for a query.
  *
  * Pipeline:
@@ -131,13 +140,15 @@ struct QueryResult {
  * @param index Pre-built CSR WordIndex for seeding.
  * @param query_record Query sequence record.
  * @param params Search configuration parameters.
+ * @param progress_cb Optional progress callback function.
  * @return Populated QueryResult.
  */
 [[nodiscard]] QueryResult search(
     const Database& db,
     const WordIndex& index,
     const SeqRecord& query_record,
-    const SearchParams& params = {}
+    const SearchParams& params = {},
+    ProgressCallback progress_cb = nullptr
 );
 
 /**
@@ -147,13 +158,16 @@ struct QueryResult {
  * @param index Pre-built CSR WordIndex.
  * @param query_records Vector of query records.
  * @param params Search configuration parameters.
+ * @param progress_cb Optional progress callback function.
  * @return Vector of QueryResults (one per query).
  */
 [[nodiscard]] std::vector<QueryResult> search_all(
     const Database& db,
     const WordIndex& index,
     const std::vector<SeqRecord>& query_records,
-    const SearchParams& params = {}
+    const SearchParams& params = {},
+    ProgressCallback progress_cb = nullptr
 );
 
 } // namespace blastcpp
+

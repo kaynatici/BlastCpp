@@ -26,6 +26,17 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(nlohmann_json)
 
+FetchContent_Declare(
+    httplib
+    URL https://github.com/yhirose/cpp-httplib/archive/refs/tags/v0.15.3.tar.gz
+)
+set(HTTPLIB_REQUIRE_OPENSSL OFF CACHE BOOL "" FORCE)
+set(HTTPLIB_REQUIRE_ZLIB OFF CACHE BOOL "" FORCE)
+FetchContent_MakeAvailable(httplib)
+
+
+find_package(Threads REQUIRED)
+
 # Core library
 add_library(blastcpp_core
     src/encoding.cpp
@@ -38,6 +49,7 @@ add_library(blastcpp_core
     src/stats.cpp
     src/search.cpp
     src/output.cpp
+    src/server.cpp
 )
 
 target_include_directories(blastcpp_core PUBLIC
@@ -45,7 +57,12 @@ target_include_directories(blastcpp_core PUBLIC
     $<INSTALL_INTERFACE:include>
 )
 
-target_link_libraries(blastcpp_core PUBLIC nlohmann_json::nlohmann_json PRIVATE blastcpp_warnings)
+target_link_libraries(blastcpp_core PUBLIC
+    nlohmann_json::nlohmann_json
+    httplib::httplib
+    Threads::Threads
+    PRIVATE blastcpp_warnings
+)
 
 # CLI executable
 add_executable(blastcpp
@@ -53,6 +70,13 @@ add_executable(blastcpp
 )
 
 target_link_libraries(blastcpp PRIVATE blastcpp_core blastcpp_warnings)
+
+# Server executable
+add_executable(blastcpp_server
+    src/server_main.cpp
+)
+
+target_link_libraries(blastcpp_server PRIVATE blastcpp_core blastcpp_warnings)
 
 # Tests
 option(BUILD_TESTING "Build tests" ON)
@@ -75,6 +99,7 @@ if(BUILD_TESTING)
         tests/test_gapped.cpp
         tests/test_stats.cpp
         tests/test_search.cpp
+        tests/test_server.cpp
     )
 
     target_link_libraries(blastcpp_tests PRIVATE
@@ -87,3 +112,4 @@ if(BUILD_TESTING)
     include(Catch)
     catch_discover_tests(blastcpp_tests)
 endif()
+

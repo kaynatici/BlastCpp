@@ -310,4 +310,49 @@ void write_results(
     }
 }
 
+std::string format_outfmt6(const std::vector<QueryResult>& results) {
+    std::ostringstream ss;
+    for (const auto& res : results) {
+        write_outfmt6(ss, res);
+    }
+    return ss.str();
+}
+
+std::string format_outfmt0(const std::vector<QueryResult>& results, const Database& db) {
+    std::ostringstream ss;
+    for (const auto& res : results) {
+        write_outfmt0(ss, res, db);
+    }
+    return ss.str();
+}
+
+std::string format_json(
+    const std::vector<QueryResult>& results,
+    const Database& db,
+    const SearchParams& params
+) {
+    nlohmann::json root;
+    root["database"] = {
+        {"num_sequences", db.num_sequences()},
+        {"total_length", db.total_length()}
+    };
+    root["params"] = {
+        {"word_size", params.word_size},
+        {"evalue_threshold", params.evalue_threshold},
+        {"max_target_seqs", params.max_target_seqs},
+        {"strand", to_string(params.strand)},
+        {"dust", params.dust}
+    };
+    root["queries"] = nlohmann::json::array();
+
+    for (const auto& res : results) {
+        std::ostringstream ss;
+        write_json(ss, res);
+        root["queries"].push_back(nlohmann::json::parse(ss.str()));
+    }
+
+    return root.dump(2);
+}
+
 } // namespace blastcpp
+

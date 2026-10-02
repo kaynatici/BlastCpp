@@ -195,9 +195,14 @@ QueryResult search(
     const Database& db,
     const WordIndex& index,
     const SeqRecord& query_record,
-    const SearchParams& params
+    const SearchParams& params,
+    ProgressCallback progress_cb
 ) {
     params.validate();
+
+    if (progress_cb) {
+        progress_cb(0.05, "encoding");
+    }
 
     QueryResult result;
     result.query_id = query_record.id;
@@ -205,6 +210,9 @@ QueryResult search(
     result.query_length = query_record.codes.size();
 
     if (query_record.codes.size() < index.k() || db.empty() || index.empty()) {
+        if (progress_cb) {
+            progress_cb(1.00, "complete");
+        }
         return result;
     }
 
@@ -224,12 +232,20 @@ QueryResult search(
     std::vector<Hsp> collected_hsps;
     const size_t q_len = query_record.codes.size();
 
+    if (progress_cb) {
+        progress_cb(0.15, "seeding");
+    }
+
     // 2. Plus strand search
     if (params.strand == StrandOption::Both || params.strand == StrandOption::Plus) {
         auto plus_hsps = run_strand_search(seed_query_plus, query_record.codes, db, index, params, Strand::Plus);
         collected_hsps.insert(collected_hsps.end(),
                              std::make_move_iterator(plus_hsps.begin()),
                              std::make_move_iterator(plus_hsps.end()));
+    }
+
+    if (progress_cb) {
+        progress_cb(0.50, "gapped");
     }
 
     // 3. Minus strand search
@@ -248,6 +264,10 @@ QueryResult search(
             h.query_end = q_len - rc_start;
             collected_hsps.push_back(std::move(h));
         }
+    }
+
+    if (progress_cb) {
+        progress_cb(0.80, "stats");
     }
 
     // 4. Overlap removal across all candidate HSPs
@@ -270,6 +290,9 @@ QueryResult search(
     }
 
     if (filtered_hsps.empty()) {
+        if (progress_cb) {
+            progress_cb(1.00, "complete");
+        }
         return result;
     }
 
@@ -333,6 +356,10 @@ QueryResult search(
         result.hits.resize(params.max_target_seqs);
     }
 
+    if (progress_cb) {
+        progress_cb(1.00, "complete");
+    }
+
     return result;
 }
 
@@ -340,14 +367,23 @@ std::vector<QueryResult> search_all(
     const Database& db,
     const WordIndex& index,
     const std::vector<SeqRecord>& query_records,
-    const SearchParams& params
+    const SearchParams& params,
+    ProgressCallback progress_cb
 ) {
     std::vector<QueryResult> results;
     results.reserve(query_records.size());
-    for (const auto& qrec : query_records) {
-        results.push_back(search(db, index, qrec, params));
+    const size_t n = query_records.size();
+    for (size_t i = 0; i < n; ++i) {
+        auto wrapped_cb = [&](double fraction, std::string_view stage) {
+            if (progress_cb) {
+                double total_frac = (static_cast<double>(i) + fraction) / static_cast<double>(n);
+                progress_cb(total_frac, stage);
+            }
+        };
+        results.push_back(search(db, index, query_records[i], params, wrapped_cb));
     }
     return results;
 }
 
 } // namespace blastcpp
+

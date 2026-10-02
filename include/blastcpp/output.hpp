@@ -66,4 +66,24 @@ void write_results(
     OutputFormat format
 );
 
+/**
+ * @brief Formats results as outfmt 6 TSV string.
+ */
+[[nodiscard]] std::string format_outfmt6(const std::vector<QueryResult>& results);
+
+/**
+ * @brief Formats results as outfmt 0 pairwise text alignment string.
+ */
+[[nodiscard]] std::string format_outfmt0(const std::vector<QueryResult>& results, const Database& db);
+
+/**
+ * @brief Formats results and metadata as JSON string.
+ */
+[[nodiscard]] std::string format_json(
+    const std::vector<QueryResult>& results,
+    const Database& db,
+    const SearchParams& params = {}
+);
+
 } // namespace blastcpp
+
