@@ -1,0 +1,65 @@
+cmake_minimum_required(VERSION 3.20)
+
+if(POLICY CMP0135)
+    cmake_policy(SET CMP0135 NEW)
+endif()
+
+project(blastcpp VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# Compiler warning flags target (strict: -Wall -Wextra -Wpedantic, no warnings allowed)
+add_library(blastcpp_warnings INTERFACE)
+if(MSVC)
+    target_compile_options(blastcpp_warnings INTERFACE /W4 /WX /permissive-)
+else()
+    target_compile_options(blastcpp_warnings INTERFACE -Wall -Wextra -Wpedantic -Werror)
+endif()
+
+# Core library
+add_library(blastcpp_core
+    src/encoding.cpp
+)
+
+target_include_directories(blastcpp_core PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:include>
+)
+
+target_link_libraries(blastcpp_core PRIVATE blastcpp_warnings)
+
+# CLI executable
+add_executable(blastcpp
+    src/main.cpp
+)
+
+target_link_libraries(blastcpp PRIVATE blastcpp_core blastcpp_warnings)
+
+# Tests
+option(BUILD_TESTING "Build tests" ON)
+if(BUILD_TESTING)
+    include(FetchContent)
+    FetchContent_Declare(
+        Catch2
+        URL https://github.com/catchorg/Catch2/archive/refs/tags/v3.5.4.tar.gz
+    )
+    FetchContent_MakeAvailable(Catch2)
+
+    enable_testing()
+
+    add_executable(blastcpp_tests
+        tests/test_encoding.cpp
+    )
+
+    target_link_libraries(blastcpp_tests PRIVATE
+        blastcpp_core
+        blastcpp_warnings
+        Catch2::Catch2WithMain
+    )
+
+    include(CTest)
+    include(Catch)
+    catch_discover_tests(blastcpp_tests)
+endif()

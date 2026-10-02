@@ -1,0 +1,43 @@
+# Build directories
+build/
+bin/
+lib/
+out/
+.cache/
+
+# CMake artifacts
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+Makefile
+compile_commands.json
+
+# IDE and Editor configs
+.vscode/
+.idea/
+*.sublime-project
+*.sublime-workspace
+*.swp
+*~
+
+# Compiled binaries and libraries
+*.exe
+*.o
+*.obj
+*.a
+*.lib
+*.dll
+*.so
+*.dylib
+
+# Data files (large datasets ignored, sample test files retained)
+data/*.fa
+data/*.fasta
+data/*.fna
+data/*.tar.gz
+data/*.zip
+!data/.gitkeep
+
+# Operating system artifacts
+.DS_Store
+Thumbs.db
