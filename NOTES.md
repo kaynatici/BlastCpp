@@ -107,10 +107,25 @@
 - **CLI Subcommand `makedb` (`main.cpp`)**:
   - Command: `blastcpp makedb --in db.fasta --out db_prefix --word-size 11 [--max-occ 0]`.
   - Reads FASTA, builds database and CSR index, saves serialized `.bidx` file, and prints summary statistics and execution time.
-- **Test Coverage (`test_index.cpp`, `test_dust.cpp`)**:
-  - Hand-made tiny database verified against naive exhaustive search across all $4^k$ k-mers.
-  - Verified absence of boundary-crossing and N-containing k-mers.
-  - Binary serialization round-trip equality and corruption rejection tests.
-  - Exact global-to-local binary search mapping verified across all sequences.
-  - DUST test cases for homopolymer repeats, dinucleotide repeats, trinucleotide repeats, and diverse sequences.
+### Milestone Log: Part 3 (Seeding & Ungapped X-drop Extension)
+- **ScoringScheme (`types.hpp`)**:
+  - Implemented configurable `{match, mismatch, gap_open, gap_extend}` with standard defaults `+2 / -3 / 5 / 2`.
+  - Added strict validation: enforces `match > 0`, `mismatch < 0`, `gap_open >= 0`, `gap_extend > 0`.
+- **Seeding & Diagonal Grouping (`seed.hpp`, `seed.cpp`)**:
+  - `find_seed_hits`: extracts query k-mers, performs $O(1)$ direct lookups in `WordIndex`, maps global positions to `(subject, local_pos)` via binary search, computes signed diagonal $d = s_{\text{pos}} - q_{\text{pos}}$, and sorts all hits in a flat vector of packed structs (`std::vector<SeedHit>`) without per-hit heap allocations.
+- **Hit Strategy Rules (`HitRule::SingleHit` vs `HitRule::TwoHit`)**:
+  - `SingleHit`: extends every valid seed match on the diagonal.
+  - `TwoHit`: requires two non-overlapping seed matches on the same diagonal separated by at most window $A$ (default 40 bp).
+- **Ungapped X-drop Extension (`extend.hpp`, `extend.cpp`)**:
+  - `extend_seed_ungapped`: bidirectional extension (right then left) stopping when the score drops more than $X$ (default 20) below the running maximum score.
+  - Returns `Hsp` with exact start/end coordinates, identity count, mismatch count, and peak score.
+  - Treats `N` (wildcard) as a non-matching position incurring the mismatch penalty.
+  - Redundant seed suppression: tracks furthest extended query coordinate on each diagonal, skipping seeds already covered by an earlier HSP.
+  - Score cutoff filtering: discards HSPs with score below `min_score`.
+  - Multi-strand search: `search_ungapped_both_strands` searches query reverse complement and maps Minus-strand coordinates to standard 0-based query coordinates.
+- **Unit & Integration Tests (`test_seed.cpp`, `test_extend.cpp`)**:
+  - Hand-crafted X-drop tests: perfect match, single mismatch recovery, mismatch cluster triggering X-drop cutoff, N handling, and boundary extensions.
+  - Diagonal deduplication: verified that multiple overlapping seeds along the same diagonal produce exactly one maximal HSP.
+  - Two-hit rule: verified suppression of isolated seeds while retaining homologous regions.
+  - Planted benchmark: planted 200-bp exact homologous sequence in a 20-kb random background, successfully recovering exact coordinates and score ($200 \times 2 = 400$).
 

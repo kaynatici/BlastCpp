@@ -7,6 +7,7 @@
 #include <optional>
 #include <span>
 #include <string_view>
+#include <stdexcept>
 
 namespace blastcpp {
 
@@ -17,6 +18,43 @@ enum class Strand : uint8_t {
     Plus = 0,
     Minus = 1
 };
+
+/**
+ * @brief Alignment scoring parameters and gap penalties.
+ * Default standard blastn nucleotide scoring: match = +2, mismatch = -3, gap_open = 5, gap_extend = 2.
+ */
+struct ScoringScheme {
+    int32_t match{2};            ///< Reward for a matching nucleotide base (must be > 0)
+    int32_t mismatch{-3};        ///< Penalty for a mismatching nucleotide base (must be < 0)
+    int32_t gap_open{5};         ///< Cost to initiate a gap (must be >= 0)
+    int32_t gap_extend{2};       ///< Cost per base to extend an existing gap (must be > 0)
+
+    constexpr ScoringScheme() = default;
+    constexpr ScoringScheme(int32_t m, int32_t mm, int32_t go = 5, int32_t ge = 2)
+        : match(m), mismatch(mm), gap_open(go), gap_extend(ge) {
+        validate();
+    }
+
+    constexpr void validate() const {
+        if (match <= 0) {
+            throw std::invalid_argument("Match score must be strictly positive (match > 0)");
+        }
+        if (mismatch >= 0) {
+            throw std::invalid_argument("Mismatch penalty must be strictly negative (mismatch < 0)");
+        }
+        if (gap_open < 0) {
+            throw std::invalid_argument("Gap open penalty cannot be negative");
+        }
+        if (gap_extend <= 0) {
+            throw std::invalid_argument("Gap extend penalty must be strictly positive");
+        }
+    }
+
+    bool operator==(const ScoringScheme& other) const noexcept = default;
+};
+
+/// Alias for ScoringScheme
+using ScoringParams = ScoringScheme;
 
 /**
  * @brief Represents a single nucleotide sequence record loaded from a source such as FASTA.

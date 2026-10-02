@@ -24,6 +24,8 @@ add_library(blastcpp_core
     src/fasta.cpp
     src/dust.cpp
     src/index.cpp
+    src/seed.cpp
+    src/extend.cpp
 )
 
 target_include_directories(blastcpp_core PUBLIC
@@ -57,6 +59,8 @@ if(BUILD_TESTING)
         tests/test_fasta.cpp
         tests/test_dust.cpp
         tests/test_index.cpp
+        tests/test_seed.cpp
+        tests/test_extend.cpp
     )
 
     target_link_libraries(blastcpp_tests PRIVATE
