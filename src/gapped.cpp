@@ -193,6 +193,10 @@ std::optional<Hsp> align_gapped_banded(
     int64_t best_j = 0;
 
     for (int64_t i = 1; i <= m; ++i) {
+        DpCell* const row_curr = &grid[static_cast<size_t>(i * K)];
+        const DpCell* const row_prev = &grid[static_cast<size_t>((i - 1) * K)];
+        const uint8_t q_c = q_sub[static_cast<size_t>(i - 1)];
+
         for (int32_t k = 0; k < K; ++k) {
             const int64_t j = i + d_target - W + k;
             if (j < 0 || j > n) {
@@ -200,7 +204,7 @@ std::optional<Hsp> align_gapped_banded(
             }
 
             if (j == 0) {
-                grid[static_cast<size_t>(i * K + k)].H = 0;
+                row_curr[k].H = 0;
                 continue;
             }
 
@@ -210,13 +214,13 @@ std::optional<Hsp> align_gapped_banded(
             if (k + 1 < K) {
                 const int64_t prev_j = (i - 1) + d_target - W + (k + 1);
                 if (prev_j >= 0 && prev_j <= n) {
-                    const auto& up_cell = grid[static_cast<size_t>((i - 1) * K + (k + 1))];
+                    const auto& up_cell = row_prev[k + 1];
                     const int32_t from_h = (up_cell.H > kNegInf / 2) ? (up_cell.H - open_cost) : kNegInf;
                     const int32_t from_e = (up_cell.E > kNegInf / 2) ? (up_cell.E - gap_extend) : kNegInf;
                     e_val = std::max(from_h, from_e);
                 }
             }
-            grid[static_cast<size_t>(i * K + k)].E = e_val;
+            row_curr[k].E = e_val;
 
             // 2. Compute F(i, j): gap in query (subject base consumed from row i, col j-1)
             // In row i: k_left = (j - 1) - (i + d_target - W) = k - 1
@@ -224,22 +228,21 @@ std::optional<Hsp> align_gapped_banded(
             if (k > 0) {
                 const int64_t prev_j = i + d_target - W + (k - 1);
                 if (prev_j >= 0 && prev_j <= n) {
-                    const auto& left_cell = grid[static_cast<size_t>(i * K + (k - 1))];
+                    const auto& left_cell = row_curr[k - 1];
                     const int32_t from_h = (left_cell.H > kNegInf / 2) ? (left_cell.H - open_cost) : kNegInf;
                     const int32_t from_f = (left_cell.F > kNegInf / 2) ? (left_cell.F - gap_extend) : kNegInf;
                     f_val = std::max(from_h, from_f);
                 }
             }
-            grid[static_cast<size_t>(i * K + k)].F = f_val;
+            row_curr[k].F = f_val;
 
             // 3. Compute H(i, j): match/mismatch diagonal
             // Diagonal cell is (i-1, j-1): in row i-1, k_diag = (j-1) - ((i-1) + d_target - W) = k
             int32_t h_diag = kNegInf;
             const int64_t diag_j = (i - 1) + d_target - W + k;
             if (diag_j >= 0 && diag_j <= n) {
-                const int32_t prev_h = grid[static_cast<size_t>((i - 1) * K + k)].H;
+                const int32_t prev_h = row_prev[k].H;
                 if (prev_h >= 0) {
-                    const uint8_t q_c = q_sub[static_cast<size_t>(i - 1)];
                     const uint8_t s_c = s_sub[static_cast<size_t>(j - 1)];
                     const int32_t sub_score = (q_c < CODE_N && s_c < CODE_N && q_c == s_c)
                                               ? match_score
@@ -249,7 +252,7 @@ std::optional<Hsp> align_gapped_banded(
             }
 
             const int32_t h_val = std::max({0, h_diag, e_val, f_val});
-            grid[static_cast<size_t>(i * K + k)].H = h_val;
+            row_curr[k].H = h_val;
 
             if (h_val > best_score) {
                 best_score = h_val;

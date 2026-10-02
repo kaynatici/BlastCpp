@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <map>
 #include <cmath>
+#include <thread>
+#include <atomic>
+#include <mutex>
 
 namespace blastcpp {
 
@@ -370,18 +373,51 @@ std::vector<QueryResult> search_all(
     const SearchParams& params,
     ProgressCallback progress_cb
 ) {
-    std::vector<QueryResult> results;
-    results.reserve(query_records.size());
     const size_t n = query_records.size();
-    for (size_t i = 0; i < n; ++i) {
-        auto wrapped_cb = [&](double fraction, std::string_view stage) {
-            if (progress_cb) {
-                double total_frac = (static_cast<double>(i) + fraction) / static_cast<double>(n);
-                progress_cb(total_frac, stage);
-            }
-        };
-        results.push_back(search(db, index, query_records[i], params, wrapped_cb));
+    if (n == 0) {
+        return {};
     }
+
+    if (n == 1) {
+        return {search(db, index, query_records[0], params, progress_cb)};
+    }
+
+    std::vector<QueryResult> results(n);
+    const unsigned int hw_threads = std::thread::hardware_concurrency();
+    const size_t num_threads = std::min<size_t>(n, hw_threads > 0 ? hw_threads : 4);
+
+    std::atomic<size_t> next_query{0};
+    std::atomic<size_t> completed_queries{0};
+    std::mutex progress_mutex;
+
+    {
+        std::vector<std::jthread> workers;
+        workers.reserve(num_threads);
+
+        for (size_t t = 0; t < num_threads; ++t) {
+            workers.emplace_back([&]() {
+                while (true) {
+                    const size_t q_idx = next_query.fetch_add(1, std::memory_order_relaxed);
+                    if (q_idx >= n) {
+                        break;
+                    }
+
+                    results[q_idx] = search(db, index, query_records[q_idx], params, nullptr);
+                    const size_t done = completed_queries.fetch_add(1, std::memory_order_relaxed) + 1;
+
+                    if (progress_cb) {
+                        std::lock_guard<std::mutex> lock(progress_mutex);
+                        progress_cb(static_cast<double>(done) / static_cast<double>(n), "batch_search");
+                    }
+                }
+            });
+        }
+    } // all workers join here
+
+    if (progress_cb) {
+        progress_cb(1.0, "complete");
+    }
+
     return results;
 }
 

@@ -31,8 +31,9 @@ struct SeedHit {
 
     /// Fast sorting order: first by subject, then by diagonal, then by query position
     bool operator<(const SeedHit& other) const noexcept {
-        if (subj_idx != other.subj_idx) return subj_idx < other.subj_idx;
-        if (diagonal != other.diagonal) return diagonal < other.diagonal;
+        const uint64_t k1 = (static_cast<uint64_t>(subj_idx) << 32) | static_cast<uint32_t>(diagonal ^ 0x80000000);
+        const uint64_t k2 = (static_cast<uint64_t>(other.subj_idx) << 32) | static_cast<uint32_t>(other.diagonal ^ 0x80000000);
+        if (k1 != k2) return k1 < k2;
         return q_pos < other.q_pos;
     }
 };

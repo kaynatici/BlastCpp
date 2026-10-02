@@ -1,9 +1,11 @@
 # Build directories
 build/
+build-*/
 bin/
 lib/
 out/
 .cache/
+gmon.out
 
 # CMake artifacts
 CMakeCache.txt

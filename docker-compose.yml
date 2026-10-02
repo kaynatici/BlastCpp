@@ -1,0 +1,17 @@
+version: '3.8'
+
+services:
+  blastcpp:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: blastcpp:latest
+    container_name: blastcpp_server
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/blastcpp/data:ro
+    environment:
+      - PORT=8080
+    command: ["--data-dir", "/blastcpp/data", "--port", "8080", "--host", "0.0.0.0", "--web-dir", "/blastcpp/web"]

@@ -183,6 +183,10 @@ SeqLocation Database::global_to_local(uint32_t global_pos) const {
         );
     }
 
+    if (seq_start_.size() == 1) {
+        return SeqLocation{0, global_pos};
+    }
+
     auto it = std::upper_bound(seq_start_.begin(), seq_start_.end(), global_pos);
     const size_t seq_idx = static_cast<size_t>(std::distance(seq_start_.begin(), it) - 1);
     const uint32_t local_pos = global_pos - seq_start_[seq_idx];

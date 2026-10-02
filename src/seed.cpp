@@ -13,9 +13,19 @@ std::vector<SeedHit> find_seed_hits(
         return hits;
     }
 
-    // Estimate initial reservation capacity
-    hits.reserve(query.size() * 2);
+    // Pass 1: exact count of total hits to avoid reallocations
+    size_t total_hits = 0;
+    for_each_kmer(query, index.k(), [&](size_t /*q_pos*/, uint64_t packed_kmer) {
+        total_hits += index.lookup(packed_kmer).size();
+    });
 
+    if (total_hits == 0) {
+        return hits;
+    }
+
+    hits.reserve(total_hits);
+
+    // Pass 2: populate hits
     for_each_kmer(query, index.k(), [&](size_t q_pos, uint64_t packed_kmer) {
         std::span<const uint32_t> global_positions = index.lookup(packed_kmer);
         for (uint32_t g_pos : global_positions) {

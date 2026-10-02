@@ -236,3 +236,58 @@ TEST_CASE("Search output: outfmt 0 pairwise report and JSON format", "[search][o
         CHECK(j["hits"][0]["hsps"][0]["cigar"] == "20M");
     }
 }
+
+TEST_CASE("Search regression & parallelism: multi-query batch matches single-threaded results identically", "[search][parallel]") {
+    Database db({
+        SeqRecord{"ref1", "first sequence", encode("AAACCCGGGTTTAAACCCGGGTTTAAACCCGGGTTTACGTACGTACGTACGT")},
+        SeqRecord{"ref2", "second sequence", encode("TTTGGGCCCAAATTTGGGCCCAAATTTGGGCCCAAACGTACGTACGTACGT")}
+    });
+    WordIndex index(7, 0);
+    index.build(db);
+
+    std::vector<SeqRecord> queries = {
+        SeqRecord{"q1", "desc 1", encode("ACGTACGTACGT")},
+        SeqRecord{"q2", "desc 2", encode("AAACCCGGGTTT")},
+        SeqRecord{"q3", "desc 3", encode("TTTGGGCCCAAA")},
+        SeqRecord{"q4", "desc 4", encode("CGTACGTACGTA")},
+        SeqRecord{"q5", "desc 5", encode("NNNNNNNNNNNN")},
+        SeqRecord{"q6", "desc 6", encode("ACGTACGTACGTACGT")}
+    };
+
+    SearchParams params;
+    params.word_size = 7;
+
+    // Single-threaded results
+    std::vector<QueryResult> single_results;
+    single_results.reserve(queries.size());
+    for (const auto& q : queries) {
+        single_results.push_back(search(db, index, q, params));
+    }
+
+    // Parallel batch results via search_all
+    std::vector<QueryResult> batch_results = search_all(db, index, queries, params);
+
+    REQUIRE(batch_results.size() == single_results.size());
+    for (size_t i = 0; i < queries.size(); ++i) {
+        CHECK(batch_results[i].query_id == single_results[i].query_id);
+        CHECK(batch_results[i].hits.size() == single_results[i].hits.size());
+        for (size_t h = 0; h < batch_results[i].hits.size(); ++h) {
+            const auto& b_hit = batch_results[i].hits[h];
+            const auto& s_hit = single_results[i].hits[h];
+            CHECK(b_hit.subj_id == s_hit.subj_id);
+            CHECK(b_hit.max_score == s_hit.max_score);
+            CHECK(b_hit.best_bit_score == s_hit.best_bit_score);
+            CHECK(b_hit.lowest_evalue == s_hit.lowest_evalue);
+            CHECK(b_hit.hsps.size() == s_hit.hsps.size());
+            for (size_t k = 0; k < b_hit.hsps.size(); ++k) {
+                CHECK(b_hit.hsps[k].query_start == s_hit.hsps[k].query_start);
+                CHECK(b_hit.hsps[k].query_end == s_hit.hsps[k].query_end);
+                CHECK(b_hit.hsps[k].subj_start == s_hit.hsps[k].subj_start);
+                CHECK(b_hit.hsps[k].subj_end == s_hit.hsps[k].subj_end);
+                CHECK(b_hit.hsps[k].score == s_hit.hsps[k].score);
+                CHECK(b_hit.hsps[k].cigar == s_hit.hsps[k].cigar);
+            }
+        }
+    }
+}
+
