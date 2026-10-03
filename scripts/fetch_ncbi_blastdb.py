@@ -58,9 +58,9 @@ KNOWN_DATABASES = {
 }
 
 def check_update_blastdb_tool():
-    tool = shutil.which("update_blastdb.pl")
+    tool = shutil.which("update_blastdb.pl") or shutil.which("update_blastdb")
     if not tool:
-        print("[!] 'update_blastdb.pl' bulunamadı / not found in PATH.", file=sys.stderr)
+        print("[!] 'update_blastdb.pl' / 'update_blastdb' bulunamadı / not found in PATH.", file=sys.stderr)
         print("\nNCBI BLAST+ paketini yüklemek için aşağıdaki adımları uygulayınız:", file=sys.stderr)
         print("  - Ubuntu / Debian : sudo apt-get update && sudo apt-get install -y ncbi-blast+", file=sys.stderr)
         print("  - macOS (Homebrew): brew install blast", file=sys.stderr)

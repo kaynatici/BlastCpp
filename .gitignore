@@ -45,3 +45,9 @@ data/*.zip
 # Operating system artifacts
 .DS_Store
 Thumbs.db
+config.json
+
+# Runtime logs and python cache
+logs/
+__pycache__/
+*.pyc

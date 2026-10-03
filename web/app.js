@@ -37,15 +37,18 @@ function formatEvalue(ev) {
 
 function getStageTurkish(stage) {
     switch (stage) {
-        case 'queued':   return 'Kuyrukta Bekleniyor';
-        case 'encoding': return 'Sorgu Kodlanıyor';
-        case 'seeding':  return 'K-mer Tohumları Taranıyor';
-        case 'ungapped': return 'Boşluksuz Uzatma (X-drop)';
-        case 'gapped':   return 'Bantlı Boşluklu Hizalama';
-        case 'stats':    return 'İstatiksel Anlamlılık (E-value) Hesaplanıyor';
-        case 'complete': return 'Tamamlandı';
-        case 'error':    return 'Hata Oluştu';
-        default:         return stage || 'İşleniyor';
+        case 'queued':          return 'Kuyrukta Bekleniyor';
+        case 'encoding':        return 'Sorgu Kodlanıyor';
+        case 'seeding':         return 'K-mer Tohumları Taranıyor';
+        case 'ungapped':        return 'Boşluksuz Uzatma (X-drop)';
+        case 'gapped':          return 'Bantlı Boşluklu Hizalama';
+        case 'stats':           return 'İstatiksel Anlamlılık (E-value) Hesaplanıyor';
+        case 'ncbi_queued':     return 'NCBI Kuyruğunda Bekliyor';
+        case 'ncbi_running':    return 'NCBI\'da Çalışıyor';
+        case 'ncbi_fetching':   return 'NCBI Sonucu İndiriliyor';
+        case 'complete':        return 'Tamamlandı';
+        case 'error':           return 'Hata Oluştu';
+        default:                return stage || 'İşleniyor';
     }
 }
 
@@ -192,6 +195,8 @@ function initIndexPage() {
                     backendDetails.textContent = 'blastcpp C++20 temiz oda algoritması seçildi.';
                 } else if (bObj.name === 'blastplus') {
                     backendDetails.textContent = 'Yerel NCBI BLAST+ (blastn subprocess) seçildi.';
+                } else if (bObj.name === 'ncbi_remote') {
+                    backendDetails.textContent = 'NCBI Uzaktan BLAST seçildi. Bu arama NCBI sunucularında çalışır, süre kuyruğa bağlıdır.';
                 } else {
                     backendDetails.textContent = bObj.display_name + ' seçildi.';
                 }
@@ -355,6 +360,41 @@ function initResultsPage() {
     document.getElementById('btn-download-txt').href = `/api/jobs/${encodeURIComponent(jobId)}/result?format=txt`;
 
     let pollInterval = null;
+    let rtoeDismissed = false;
+
+    const btnCancel = document.getElementById('btn-cancel-job');
+    const btnRtoeCancel = document.getElementById('btn-rtoe-cancel');
+    const btnRtoeContinue = document.getElementById('btn-rtoe-continue');
+    const rtoeWarningAlert = document.getElementById('rtoe-warning-alert');
+    const rtoeWarningMsg = document.getElementById('rtoe-warning-msg');
+
+    function cancelJobAction() {
+        if (btnCancel) btnCancel.disabled = true;
+        if (btnRtoeCancel) btnRtoeCancel.disabled = true;
+        fetch(`/api/jobs/${encodeURIComponent(jobId)}/cancel`, { method: 'POST' })
+            .then(res => res.json())
+            .then(() => {
+                clearInterval(pollInterval);
+                loadingCard.style.display = 'none';
+                errorCardMsg.textContent = 'Arama işlemi kullanıcı tarafından iptal edildi.';
+                errorCard.style.display = 'block';
+            })
+            .catch(() => {
+                clearInterval(pollInterval);
+                loadingCard.style.display = 'none';
+                errorCardMsg.textContent = 'Arama işlemi iptal edildi.';
+                errorCard.style.display = 'block';
+            });
+    }
+
+    if (btnCancel) btnCancel.addEventListener('click', cancelJobAction);
+    if (btnRtoeCancel) btnRtoeCancel.addEventListener('click', cancelJobAction);
+    if (btnRtoeContinue) {
+        btnRtoeContinue.addEventListener('click', () => {
+            rtoeDismissed = true;
+            if (rtoeWarningAlert) rtoeWarningAlert.style.display = 'none';
+        });
+    }
 
     function pollJob() {
         fetch(`/api/jobs/${encodeURIComponent(jobId)}`)
@@ -370,13 +410,57 @@ function initResultsPage() {
                 percentText.textContent = `${progress}%`;
                 stageText.textContent = `Aşama: ${getStageTurkish(job.stage)}`;
 
+                const ncbiInfoBox = document.getElementById('ncbi-info-box');
+                if (ncbiInfoBox) {
+                    if (job.rid) {
+                        ncbiInfoBox.style.display = 'block';
+                        const ridEl = document.getElementById('ncbi-rid');
+                        const linkEl = document.getElementById('ncbi-link');
+                        const rtoeEl = document.getElementById('ncbi-rtoe');
+                        const rtoeBox = document.getElementById('ncbi-rtoe-box');
+                        if (ridEl) ridEl.textContent = job.rid;
+                        if (linkEl) linkEl.href = job.web_url || `https://blast.ncbi.nlm.nih.gov/Blast.cgi?CMD=Get&RID=${encodeURIComponent(job.rid)}`;
+                        if (rtoeEl && job.rtoe) {
+                            let durStr = `${job.rtoe} sn`;
+                            if (job.rtoe >= 3600) durStr = `~${(job.rtoe / 3600).toFixed(1).replace('.', ',')} saat (${job.rtoe} sn)`;
+                            else if (job.rtoe >= 60) durStr = `~${Math.round(job.rtoe / 60)} dakika (${job.rtoe} sn)`;
+                            rtoeEl.textContent = durStr;
+                            if (rtoeBox) rtoeBox.style.display = 'block';
+                        } else if (rtoeBox) {
+                            rtoeBox.style.display = 'none';
+                        }
+                    } else {
+                        ncbiInfoBox.style.display = 'none';
+                    }
+                }
+
+                // RTOE Warning banner if queue wait is long (> 10 min, i.e., 600s)
+                if (job.rtoe && job.rtoe > 600 && !rtoeDismissed) {
+                    if (rtoeWarningAlert) {
+                        rtoeWarningAlert.style.display = 'block';
+                        let durStr = '';
+                        if (job.rtoe >= 3600) {
+                            durStr = `~${(job.rtoe / 3600).toFixed(1).replace('.', ',')} saat`;
+                        } else {
+                            durStr = `~${Math.round(job.rtoe / 60)} dakika`;
+                        }
+                        if (rtoeWarningMsg) {
+                            rtoeWarningMsg.textContent = `NCBI yoğun, tahmini bekleme süresi ${durStr} (${job.rtoe} sn). Beklemek ister misiniz?`;
+                        }
+                    }
+                }
+
                 if (job.status === 'done') {
                     clearInterval(pollInterval);
                     loadFinalResults(jobId);
                 } else if (job.status === 'error') {
                     clearInterval(pollInterval);
                     loadingCard.style.display = 'none';
-                    errorCardMsg.textContent = 'Hizalama hesaplanırken hata oluştu: ' + (job.error || 'Bilinmeyen hata');
+                    if (job.stage === 'İptal edildi') {
+                        errorCardMsg.textContent = 'Arama işlemi kullanıcı tarafından iptal edildi.';
+                    } else {
+                        errorCardMsg.textContent = 'Hizalama hesaplanırken hata oluştu: ' + (job.error || 'Bilinmeyen hata');
+                    }
                     errorCard.style.display = 'block';
                 }
             })
@@ -428,18 +512,50 @@ function renderSummary(data) {
     document.getElementById('summary-db-name').textContent = dbName ? `${dbName}(${seqStr})` : seqStr;
     
     const engineElem = document.getElementById('summary-engine');
+    let engName = 'Kendi Motorum (blastcpp)';
+    let badgeClass = 'badge-primary';
+    if (data.backend === 'blastplus') {
+        engName = 'Yerel BLAST+ (blastn)';
+        badgeClass = 'badge-success';
+    } else if (data.backend === 'ncbi_remote') {
+        engName = 'NCBI Remote (URL API)';
+        badgeClass = 'badge-warning';
+    } else if (data.backend && data.backend !== 'local_engine') {
+        engName = data.backend;
+    }
     if (engineElem) {
-        let engName = 'Kendi Motorum (blastcpp)';
-        if (data.backend === 'blastplus') {
-            engName = 'Yerel BLAST+ (blastn)';
-        } else if (data.backend && data.backend !== 'local_engine') {
-            engName = data.backend;
-        }
-        engineElem.textContent = engName;
+        engineElem.innerHTML = `<span class="badge ${badgeClass}">${engName}</span>`;
     }
 
     const hitCount = q.hits ? q.hits.length : 0;
     document.getElementById('summary-hit-count').textContent = hitCount.toLocaleString();
+
+    // Footnote attribution
+    const footnoteText = document.getElementById('footnote-text');
+    if (footnoteText) {
+        if (data.backend === 'blastplus' || data.backend === 'ncbi_remote') {
+            footnoteText.textContent = 'Bu sonuç NCBI BLAST algoritması ile üretilmiştir.';
+        } else {
+            footnoteText.textContent = 'Bu sonuç kendi motorumuzla üretilmiştir.';
+        }
+    }
+
+    // Parameters display
+    if (data.params) {
+        const kEl = document.getElementById('param-k');
+        const evEl = document.getElementById('param-evalue');
+        const scEl = document.getElementById('param-scores');
+        const gapEl = document.getElementById('param-gap');
+        const dustEl = document.getElementById('param-dust');
+        if (kEl) kEl.textContent = data.params.word_size || '-';
+        if (evEl) evEl.textContent = formatEvalue(data.params.evalue_threshold);
+        if (scEl && data.params.scoring) scEl.textContent = `+${data.params.scoring.match} / -${Math.abs(data.params.scoring.mismatch)}`;
+        if (gapEl && data.params.scoring) gapEl.textContent = `Açma ${data.params.scoring.gap_open}, Uzatma ${data.params.scoring.gap_extend}`;
+        if (dustEl) dustEl.textContent = data.params.dust ? 'Açık' : 'Kapalı';
+    }
+
+    // Setup Karşılaştır button
+    setupCompareModal(data);
 }
 
 // ----------------------------------------------------

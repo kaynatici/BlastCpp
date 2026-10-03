@@ -485,3 +485,81 @@ Profiling was conducted using `gprof` on *E. coli* K-12 and Lambda phage dataset
 
 
 
+
+## Part 11b: Remote NCBI Search Backend & WSL Native Migration
+
+- **WSL Native Filesystem Migration (`~/projects/blastcpp`)**:
+  - The project was migrated from `/mnt/c/Users/Qara/OneDrive/Desktop/Gen Hizalayıcı/blastcpp` to the Linux native filesystem at `~/projects/blastcpp` (`/root/projects/blastcpp`).
+  - **Mandate**: From now on, work exclusively inside `~/projects/blastcpp`. Never execute builds, edits, or tests across `/mnt/c`, avoiding filesystem overhead, cloud-sync file locks, and path encoding issues.
+
+- **NCBI Remote Backend (`include/blastcpp/backend_ncbi.hpp`, `src/backend_ncbi.cpp`)**:
+  - Implements `SearchBackend` communicating with the NCBI Common URL API (`https://blast.ncbi.nlm.nih.gov/Blast.cgi`).
+  - Enforces mandatory user contact information (`email` and `tool` parameters). Reports backend unavailable when email is missing.
+  - Global rate limiter (default: >= 10.0 s between requests) and per-RID polling intervals (>= 60.0 s).
+  - Background worker thread with exponential backoff on HTTP 429/5xx, persistent JSON state recovery across restarts, and whitelisted NCBI BLAST databases (`nt`, `refseq_representative_genomes`, `ref_viruses_rep_genomes`, `16S_ribosomal_RNA`, etc.).
+
+- **Root Causes Diagnosed and Fixed**:
+  1. **Rate Limiter Chrono Underflow / Overflow**: `last_request_time_` was initially set to `time_point::min()`. Subtracting `LLONG_MIN` from `now()` resulted in 64-bit signed integer overflow (~ -2^63), causing `sleep_for` to sleep for centuries. Fixed by using `std::optional<steady_clock::time_point>` and safe clamping in `calculate_rate_limit_wait()`.
+  2. **Mock Server Ephemeral Port Conflict**: Probing ephemeral ports using a dummy server left the socket in `TIME_WAIT`, causing `mock_server.listen()` to exit immediately without binding. Fixed with direct `mock_server.bind_to_any_port("127.0.0.1")` and `mock_server.listen_after_bind()`.
+  3. **SearchInfo WAITING Status Parser**: Fixed `out_there_are_hits` default to `false` when status is `WAITING` or `ThereAreHits` is absent in NCBI SearchInfo responses.
+  4. **JSON2 Subject Identifier Parsing**: Switched from splitting the description title to reading `accver` -> `id` -> `accession`, preserving full `title` as `subj_description`.
+  5. **BlastPlusBackend Destruction Race (TSan)**: Worker threads in `ThreadPool` accessed `semaphore_` during destruction because `semaphore_` was declared after `pool_`. Fixed declaration order and added explicit `pool_.reset()` in `~BlastPlusBackend()`.
+
+- **Verification Evidence**:
+  - Release Build: 24,846 assertions in 65 test cases passed (0 failures).
+  - ASan + UBSan Build (`-fsanitize=address,undefined`): 24,851 assertions in 65 test cases passed (0 errors, 0 undefined behavior).
+  - ThreadSanitizer Build (`-fsanitize=thread` with `setarch x86_64 -R`): 24,851 assertions in 65 test cases passed (0 data races).
+
+### Part 11b Timeout Persistence & Assertion Determinism Fixes
+1. **Timeout Persistence (`submitted_at`)**:
+   - `save_jobs_state_locked()` now serializes `submitted_at` as epoch seconds.
+   - `load_jobs_state()` restores the timestamp, guarding against missing timestamps (immediate fail-safe expiration with a Turkish message), future timestamps (> now + 60s), and absurdly old timestamps (> 30 days).
+   - In `worker_loop()`, elapsed time is calculated from `submitted_at`, terminating expired jobs with `NCBI zaman aşımı: İş belirlenen süre (X sn) içinde tamamlanmadı.`
+2. **RTOE Handling**:
+   - NCBI RTOE 13218 was a genuine cluster queue estimate (~3.7 hours), not a clock timestamp.
+   - Preserved raw RTOE in stage description (`NCBI kuyruğunda (NCBI tahmini süre: ~3,7 saat)`).
+   - Clamped polling interval to `std::clamp(rtoe, min_poll, 120.0s)`.
+3. **Deterministic Assertions**:
+   - Removed assertions from polling retry loops in `tests/test_server.cpp` and `tests/test_ncbi_remote.cpp`.
+   - Results in exact 24,861 assertions across Release, ASan+UBSan, and TSan (3/3 runs each).
+
+## Part 11c: Multi-Backend Integration, Security Hardening & Benchmarking
+
+- **Multi-Backend Comparison (`scripts/compare_backends.py` & `REPORT_BACKENDS.md`)**:
+  - Implemented standalone Python standard library benchmark runner comparing `local_engine`, `blastplus`, and `ncbi_remote`.
+  - Evaluated on 3 curated queries (`data/queries/`):
+    - `query1_lambda_500bp`: Wild-type phage lambda 500 bp (NC_001416.1:1-500).
+    - `query2_ecoli_500bp`: E. coli MG1655 500 bp fragment (NC_000913.3:1-500).
+    - `query3_lambda_mut90_500bp`: 90% identity synthetic variant (50 substitutions, seed 42).
+  - Concordance Results:
+    - `local_engine` vs `blastplus`: **100.0% Hit-Set Jaccard**, 1.000 bit score ratio, 0.00% identity difference.
+    - All alignments match NCBI BLAST+ bit scores (903.0 and 677.5 bits) with identical coordinates.
+  - Documented technical rationale for numerical discrepancies (effective search space length corrections, heuristic ungapped window cutoffs, Myers DP vs GreedyAlign).
+
+- **Structured JSON Logging (`JsonLogger`)**:
+  - Thread-safe JSON-lines logger with configurable file rotation (`max_bytes`, `max_files`).
+  - Strict privacy/security guarantees: NEVER logs raw query sequences or contact credentials (email/API keys).
+  - Emits ISO 8601 UTC timestamps, backend, job ID, db, query length, duration ms, status, and sanitized message.
+
+- **Security Hardening & Server Protections (`SECURITY_CHECKLIST.md`)**:
+  - Injected security headers on all responses: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Content-Security-Policy: default-src 'self' ...`.
+  - Strict CORS policy: disabled by default; explicit origins validated on preflight `OPTIONS` (403 if unauthorized).
+  - Per-client-IP sliding window rate limiting returning HTTP 429 and `Retry-After` header.
+  - Hard 5 MB request payload limit (HTTP 413) and recursive JSON nesting limit <= 10 levels (HTTP 400).
+  - Path traversal rejection via `is_valid_db_name` and `is_valid_job_id` rejecting `..`, `/`, `\`.
+  - Subprocess execution safety: `blastn` executed via direct `execvp` vector without shell interpretation.
+  - Client-facing error messages strictly sanitized into clear, non-empty Turkish text without path/stack disclosure.
+
+- **Job Cancellation & UI Polish**:
+  - Added `POST /api/jobs/{id}/cancel` endpoint cleanly aborting running or waiting jobs across all backends.
+  - Web UI: Added "Aramayı İptal Et" button, RTOE warning modal (>10 min estimated delay), engine badge with attribution footnote, and "Karşılaştır" modal.
+
+- **Docker Hardening**:
+  - Multi-stage Dockerfile updated with non-root user (`blastcpp:blastcpp`, UID/GID 1001).
+  - Build argument `ARG INSTALL_BLAST=0/1` for optional local NCBI BLAST+ tools.
+  - Healthcheck monitoring `/api/backends`.
+  - Docker Compose configured with volume mounts for `data/`, `logs/`, and `config.json`.
+
+- **Test Suite Determinism & Sanity**:
+  - Full suite expanded to 74 test cases and exactly 24,961 assertions.
+  - Identical assertion counts (24,961 assertions in 74 test cases) across 3 consecutive runs on Release, ASan+UBSan (0 errors), and TSan (`setarch x86_64 -R`, 0 data races).

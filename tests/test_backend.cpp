@@ -22,7 +22,10 @@ TEST_CASE("AppConfig: load and validation", "[backend][config]") {
         AppConfig cfg;
         CHECK(cfg.blastn_path == "blastn");
         CHECK(cfg.blastdb_dir == "data");
-        CHECK(cfg.enabled_backends.size() == 2);
+        CHECK(cfg.enabled_backends.size() == 3);
+        CHECK(cfg.enabled_backends[0] == "local_engine");
+        CHECK(cfg.enabled_backends[1] == "blastplus");
+        CHECK(cfg.enabled_backends[2] == "ncbi_remote");
         CHECK(cfg.limits.max_query_length == 100'000);
         CHECK(cfg.limits.timeout_seconds == 600);
         CHECK(cfg.limits.max_blastn_processes == 2);

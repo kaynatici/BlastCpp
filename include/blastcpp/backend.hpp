@@ -45,6 +45,9 @@ struct JobStatusInfo {
     int progress{0}; // 0 - 100
     std::string stage{"queued"};
     std::string error_message;
+    std::string rid;
+    int rtoe{0};
+    std::string web_url;
 };
 
 /**
@@ -124,11 +127,42 @@ struct AppLimits {
     size_t max_blastn_processes{2};
 };
 
+struct NcbiConfigSection {
+    std::string email;
+    std::string tool{"blastcpp"};
+    std::string api_key;
+    std::string base_url{"https://blast.ncbi.nlm.nih.gov/Blast.cgi"};
+    double min_request_interval_seconds{10.0};
+    double min_poll_interval_seconds{60.0};
+    size_t max_concurrent_jobs{2};
+    int timeout_seconds{1800};
+    uint32_t max_daily_requests{100};
+    std::filesystem::path counter_file{"data/ncbi_requests_counter.json"};
+    std::filesystem::path jobs_file{"data/ncbi_remote_jobs.json"};
+    size_t min_query_length{20};
+    size_t max_query_length{10000};
+};
+
+struct ServerConfigSection {
+    std::vector<std::string> cors_allowed_origins;
+    size_t rate_limit_per_minute{60};
+};
+
+struct LoggingConfigSection {
+    std::filesystem::path path{"logs/blastcpp.log"};
+    size_t max_size_mb{10};
+    size_t max_backups{5};
+    bool enabled{true};
+};
+
 struct AppConfig {
     std::string blastn_path{"blastn"};
     std::filesystem::path blastdb_dir{"data"};
-    std::vector<std::string> enabled_backends{"local_engine", "blastplus"};
+    NcbiConfigSection ncbi;
+    std::vector<std::string> enabled_backends{"local_engine", "blastplus", "ncbi_remote"};
     AppLimits limits;
+    ServerConfigSection server;
+    LoggingConfigSection logging;
 
     static AppConfig load_from_file(const std::filesystem::path& config_path);
     static AppConfig from_json(const nlohmann::json& j);

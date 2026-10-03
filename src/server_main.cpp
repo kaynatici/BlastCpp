@@ -43,8 +43,8 @@ int main(int argc, char* argv[]) {
     config.data_dir = "data";
     config.web_dir = "web";
     config.config_file = "config.json";
-    config.blastn_path = "blastn";
-    config.blastdb_dir = "data";
+    config.blastn_path = "";
+    config.blastdb_dir = "";
     config.num_threads = std::thread::hardware_concurrency() > 0 ? std::thread::hardware_concurrency() : 4;
     config.max_query_length = 100'000;
 

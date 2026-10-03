@@ -1,0 +1,23 @@
+{
+  "blastn_path": "/usr/bin/blastn",
+  "blastdb_dir": "/root/blastdb",
+  "enabled_backends": [
+    "local_engine",
+    "blastplus",
+    "ncbi_remote"
+  ],
+  "limits": {
+    "max_query_length": 100000,
+    "max_concurrent_jobs": 4,
+    "timeout_seconds": 600,
+    "max_blastn_processes": 2
+  },
+  "ncbi": {
+    "email": "ornek@example.com",
+    "tool": "blastcpp",
+    "min_request_interval_seconds": 10.0,
+    "min_poll_interval_seconds": 60.0,
+    "max_concurrent_jobs": 2,
+    "max_daily_requests": 100
+  }
+}

@@ -95,8 +95,8 @@ private:
 
     mutable std::mutex jobs_mutex_;
     std::unordered_map<std::string, std::shared_ptr<BlastPlusJob>> jobs_;
-    std::unique_ptr<ThreadPool> pool_;
     std::unique_ptr<std::counting_semaphore<16>> semaphore_;
+    std::unique_ptr<ThreadPool> pool_;
 };
 
 } // namespace blastcpp

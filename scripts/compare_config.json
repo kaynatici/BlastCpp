@@ -1,0 +1,34 @@
+{
+  "queries": [
+    {
+      "id": "query1_lambda_500bp",
+      "file": "data/queries/query1_lambda_500bp.fasta",
+      "description": "Enterobacteria phage lambda 500bp fragment (NC_001416.1:1-500)",
+      "db_mapping": {
+        "local_engine": "lambda_phage",
+        "blastplus": "lambda_phage",
+        "ncbi_remote": "ref_viruses_rep_genomes"
+      }
+    },
+    {
+      "id": "query2_ecoli_500bp",
+      "file": "data/queries/query2_ecoli_500bp.fasta",
+      "description": "Escherichia coli str. K-12 substr. MG1655 500bp fragment (NC_000913.3:1-500)",
+      "db_mapping": {
+        "local_engine": "ecoli_mg1655",
+        "blastplus": "ecoli_mg1655",
+        "ncbi_remote": "nt"
+      }
+    },
+    {
+      "id": "query3_lambda_mut90_500bp",
+      "file": "data/queries/query3_lambda_mut90_500bp.fasta",
+      "description": "Phage lambda 90% identity synthetic variant 500bp (seed 42, 50 substitutions)",
+      "db_mapping": {
+        "local_engine": "lambda_phage",
+        "blastplus": "lambda_phage",
+        "ncbi_remote": "ref_viruses_rep_genomes"
+      }
+    }
+  ]
+}

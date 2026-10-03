@@ -15,7 +15,7 @@ add_library(blastcpp_warnings INTERFACE)
 if(MSVC)
     target_compile_options(blastcpp_warnings INTERFACE /W4 /WX /permissive-)
 else()
-    target_compile_options(blastcpp_warnings INTERFACE -Wall -Wextra -Wpedantic -Werror)
+    target_compile_options(blastcpp_warnings INTERFACE -Wall -Wextra -Wpedantic -Werror -Wno-maybe-uninitialized)
 endif()
 
 # Dependencies
@@ -26,11 +26,22 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(nlohmann_json)
 
+# Find OpenSSL for HTTPS / NCBI Remote Backend
+find_package(OpenSSL)
+if(OPENSSL_FOUND)
+    message(STATUS "OpenSSL found (${OPENSSL_VERSION}): enabling HTTPS support")
+    add_compile_definitions(CPPHTTPLIB_OPENSSL_SUPPORT)
+    add_compile_definitions(BLASTCPP_HAS_OPENSSL=1)
+    set(HTTPLIB_REQUIRE_OPENSSL ON CACHE BOOL "" FORCE)
+else()
+    message(WARNING "OpenSSL not found: HTTPS / NCBI remote backend will be disabled")
+    set(HTTPLIB_REQUIRE_OPENSSL OFF CACHE BOOL "" FORCE)
+endif()
+
 FetchContent_Declare(
     httplib
     URL https://github.com/yhirose/cpp-httplib/archive/refs/tags/v0.15.3.tar.gz
 )
-set(HTTPLIB_REQUIRE_OPENSSL OFF CACHE BOOL "" FORCE)
 set(HTTPLIB_REQUIRE_ZLIB OFF CACHE BOOL "" FORCE)
 set(HTTPLIB_REQUIRE_BROTLI OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(httplib)
@@ -51,7 +62,9 @@ add_library(blastcpp_core
     src/search.cpp
     src/output.cpp
     src/backend.cpp
+    src/backend_ncbi.cpp
     src/server.cpp
+    src/logger.cpp
 )
 
 target_include_directories(blastcpp_core PUBLIC
@@ -63,6 +76,8 @@ target_link_libraries(blastcpp_core PUBLIC
     nlohmann_json::nlohmann_json
     httplib::httplib
     Threads::Threads
+    $<$<BOOL:${OPENSSL_FOUND}>:OpenSSL::SSL>
+    $<$<BOOL:${OPENSSL_FOUND}>:OpenSSL::Crypto>
     PRIVATE blastcpp_warnings
 )
 
@@ -103,6 +118,8 @@ if(BUILD_TESTING)
         tests/test_search.cpp
         tests/test_server.cpp
         tests/test_backend.cpp
+        tests/test_ncbi_remote.cpp
+        tests/test_part11c.cpp
     )
 
     target_link_libraries(blastcpp_tests PRIVATE

@@ -46,6 +46,41 @@ bool is_valid_nucleotide_char(char c) {
     }
 }
 
+
+bool is_valid_db_name(const std::string& name) {
+    if (name.empty() || name.size() > 64) return false;
+    if (name.find('/') != std::string::npos || name.find('\\') != std::string::npos ||
+        name.find("..") != std::string::npos) return false;
+    for (char c : name) {
+        if (!std::isalnum(static_cast<unsigned char>(c)) && c != '-' && c != '_' && c != '.') {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool is_valid_job_id(const std::string& id) {
+    if (id.empty() || id.size() > 64) return false;
+    if (id.find('/') != std::string::npos || id.find('\\') != std::string::npos ||
+        id.find("..") != std::string::npos) return false;
+    for (char c : id) {
+        if (!std::isalnum(static_cast<unsigned char>(c)) && c != '-' && c != '_') {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool check_json_depth(const nlohmann::json& j, int max_depth = 10, int current_depth = 0) {
+    if (current_depth > max_depth) return false;
+    if (j.is_structured()) {
+        for (const auto& item : j) {
+            if (!check_json_depth(item, max_depth, current_depth + 1)) return false;
+        }
+    }
+    return true;
+}
+
 } // anonymous namespace
 
 // ---------------- DatabaseRegistry ----------------
@@ -272,6 +307,14 @@ void JobManager::cleanup_expired(std::chrono::seconds max_age) {
 
 // ---------------- BlastServer ----------------
 
+void BlastServer::set_rate_limiter_clock(RateLimiter::ClockFn fn) {
+    if (rate_limiter_) rate_limiter_->set_clock(std::move(fn));
+}
+
+void BlastServer::set_rate_limits(size_t max_req, std::chrono::seconds window) {
+    if (rate_limiter_) rate_limiter_->set_limits(max_req, window);
+}
+
 BlastServer::BlastServer(ServerConfig config)
     : config_(std::move(config)),
       db_registry_(std::make_shared<DatabaseRegistry>()),
@@ -303,6 +346,36 @@ BlastServer::BlastServer(ServerConfig config)
     blastplus_backend_ = std::make_shared<BlastPlusBackend>(bp_cfg);
     backend_registry_.register_backend(blastplus_backend_);
 
+    // Register NcbiRemoteBackend
+    NcbiRemoteConfig ncbi_cfg;
+    ncbi_cfg.email = app_config_.ncbi.email;
+    ncbi_cfg.tool = app_config_.ncbi.tool;
+    ncbi_cfg.api_key = app_config_.ncbi.api_key;
+    ncbi_cfg.base_url = app_config_.ncbi.base_url;
+    ncbi_cfg.min_request_interval_seconds = app_config_.ncbi.min_request_interval_seconds;
+    ncbi_cfg.min_poll_interval_seconds = app_config_.ncbi.min_poll_interval_seconds;
+    ncbi_cfg.max_concurrent_jobs = app_config_.ncbi.max_concurrent_jobs;
+    ncbi_cfg.timeout_seconds = app_config_.ncbi.timeout_seconds;
+    ncbi_cfg.max_daily_requests = app_config_.ncbi.max_daily_requests;
+    ncbi_cfg.counter_file = app_config_.ncbi.counter_file;
+    ncbi_cfg.jobs_file = app_config_.ncbi.jobs_file;
+    ncbi_cfg.min_query_length = app_config_.ncbi.min_query_length;
+    ncbi_cfg.max_query_length = app_config_.ncbi.max_query_length;
+
+    ncbi_backend_ = std::make_shared<NcbiRemoteBackend>(ncbi_cfg);
+    backend_registry_.register_backend(ncbi_backend_);
+
+    // Configure logger
+    LoggerConfig lcfg;
+    lcfg.log_path = app_config_.logging.path;
+    lcfg.max_bytes = app_config_.logging.max_size_mb * 1024 * 1024;
+    lcfg.max_files = app_config_.logging.max_backups;
+    lcfg.enabled = app_config_.logging.enabled;
+    JsonLogger::instance().reconfigure(lcfg);
+
+    size_t rpm = (app_config_.server.rate_limit_per_minute > 0) ? app_config_.server.rate_limit_per_minute : 60;
+    rate_limiter_ = std::make_unique<RateLimiter>(rpm, std::chrono::seconds(60));
+
     setup_routes();
 }
 
@@ -316,13 +389,39 @@ void BlastServer::setup_routes() {
         svr_->set_mount_point("/", config_.web_dir.string());
     }
 
-    // CORS & Common Headers filter
-    svr_->set_pre_routing_handler([](const httplib::Request& req, httplib::Response& res) {
-        res.set_header("Access-Control-Allow-Origin", "*");
-        res.set_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-        res.set_header("Access-Control-Allow-Headers", "Content-Type, Authorization");
+    // Security headers and CORS handler
+    svr_->set_post_routing_handler([this](const httplib::Request& req, httplib::Response& res) {
+        res.set_header("X-Content-Type-Options", "nosniff");
+        res.set_header("X-Frame-Options", "DENY");
+        res.set_header("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;");
+        if (!app_config_.server.cors_allowed_origins.empty()) {
+            std::string origin = req.get_header_value("Origin");
+            for (const auto& allowed : app_config_.server.cors_allowed_origins) {
+                if (origin == allowed) {
+                    res.set_header("Access-Control-Allow-Origin", origin);
+                    res.set_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+                    res.set_header("Access-Control-Allow-Headers", "Content-Type");
+                    break;
+                }
+            }
+        }
+    });
+
+    svr_->set_pre_routing_handler([this](const httplib::Request& req, httplib::Response& res) {
         if (req.method == "OPTIONS") {
-            res.status = 204;
+            if (!app_config_.server.cors_allowed_origins.empty()) {
+                std::string origin = req.get_header_value("Origin");
+                for (const auto& allowed : app_config_.server.cors_allowed_origins) {
+                    if (origin == allowed) {
+                        res.set_header("Access-Control-Allow-Origin", origin);
+                        res.set_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+                        res.set_header("Access-Control-Allow-Headers", "Content-Type");
+                        res.status = 204;
+                        return httplib::Server::HandlerResponse::Handled;
+                    }
+                }
+            }
+            res.status = 403;
             return httplib::Server::HandlerResponse::Handled;
         }
         return httplib::Server::HandlerResponse::Unhandled;
@@ -390,12 +489,40 @@ void BlastServer::setup_routes() {
 
     // 4. POST /api/blast
     svr_->Post("/api/blast", [this](const httplib::Request& req, httplib::Response& res) {
+        // Request payload size limit (5 MB)
+        if (req.body.size() > 5 * 1024 * 1024) {
+            res.status = 413;
+            res.set_content(nlohmann::json{{"error", "İstek boyutu çok büyük (maksimum 5 MB)"}}.dump(), "application/json; charset=utf-8");
+            return;
+        }
+
+        // Per-client-IP rate limiting
+        std::string client_ip = req.remote_addr;
+        if (req.has_header("X-Forwarded-For")) {
+            client_ip = req.get_header_value("X-Forwarded-For");
+            auto comma = client_ip.find(',');
+            if (comma != std::string::npos) client_ip = client_ip.substr(0, comma);
+        }
+        auto rate_res = rate_limiter_->check_and_record(client_ip);
+        if (!rate_res.allowed) {
+            res.status = 429;
+            res.set_header("Retry-After", std::to_string(rate_res.retry_after_seconds));
+            res.set_content(nlohmann::json{{"error", "Çok fazla istek gönderildi. Lütfen " + std::to_string(rate_res.retry_after_seconds) + " saniye sonra tekrar deneyiniz."}}.dump(), "application/json; charset=utf-8");
+            return;
+        }
+
         nlohmann::json req_json;
         try {
             req_json = nlohmann::json::parse(req.body);
         } catch (...) {
             res.status = 400;
             res.set_content(nlohmann::json{{"error", "Geçersiz JSON formatı"}}.dump(), "application/json; charset=utf-8");
+            return;
+        }
+
+        if (!check_json_depth(req_json, 10)) {
+            res.status = 400;
+            res.set_content(nlohmann::json{{"error", "JSON yapısı çok derin (maksimum 10 seviye)"}}.dump(), "application/json; charset=utf-8");
             return;
         }
 
@@ -427,6 +554,12 @@ void BlastServer::setup_routes() {
 
         std::string query_str = req_json["query"].get<std::string>();
         std::string db_name = req_json["db"].get<std::string>();
+
+        if (!is_valid_db_name(db_name)) {
+            res.status = 400;
+            res.set_content(nlohmann::json{{"error", "Geçersiz veritabanı adı formatı: " + db_name}}.dump(), "application/json; charset=utf-8");
+            return;
+        }
 
         // Trim whitespace
         size_t first = query_str.find_first_not_of(" \t\n\r");
@@ -595,6 +728,7 @@ void BlastServer::setup_routes() {
                 std::lock_guard<std::mutex> lock(jobs_map_mutex_);
                 job_to_backend_[job_id] = backend_name;
             }
+            JsonLogger::instance().log("INFO", backend_name, job_id, db_name, total_query_len, 0.0, "submitted");
             res.status = 200;
             res.set_content(nlohmann::json{{"job_id", job_id}}.dump(), "application/json; charset=utf-8");
         } catch (const std::exception& e) {
@@ -606,6 +740,11 @@ void BlastServer::setup_routes() {
     // 5. GET /api/jobs/:id
     svr_->Get(R"(/api/jobs/([^/]+))", [this](const httplib::Request& req, httplib::Response& res) {
         std::string job_id = req.matches[1].str();
+        if (!is_valid_job_id(job_id)) {
+            res.status = 400;
+            res.set_content(nlohmann::json{{"error", "Geçersiz iş kimliği formatı"}}.dump(), "application/json; charset=utf-8");
+            return;
+        }
         std::string backend_name;
         {
             std::lock_guard<std::mutex> lock(jobs_map_mutex_);
@@ -645,6 +784,15 @@ void BlastServer::setup_routes() {
             resp["status"] = to_string(info.status);
             resp["progress"] = info.progress;
             resp["stage"] = info.stage;
+            if (!info.rid.empty()) {
+                resp["rid"] = info.rid;
+            }
+            if (info.rtoe > 0) {
+                resp["rtoe"] = info.rtoe;
+            }
+            if (!info.web_url.empty()) {
+                resp["web_url"] = info.web_url;
+            }
             if (info.status == JobStatus::Error) {
                 resp["error"] = info.error_message;
             }
@@ -656,9 +804,61 @@ void BlastServer::setup_routes() {
         }
     });
 
+
+    // 5b. POST /api/jobs/:id/cancel
+    svr_->Post(R"(/api/jobs/([^/]+)/cancel)", [this](const httplib::Request& req, httplib::Response& res) {
+        std::string job_id = req.matches[1].str();
+        if (!is_valid_job_id(job_id)) {
+            res.status = 400;
+            res.set_content(nlohmann::json{{"error", "Geçersiz iş kimliği formatı"}}.dump(), "application/json; charset=utf-8");
+            return;
+        }
+
+        std::shared_ptr<SearchBackend> backend;
+        {
+            std::lock_guard<std::mutex> lock(jobs_map_mutex_);
+            auto it = job_to_backend_.find(job_id);
+            if (it != job_to_backend_.end()) {
+                backend = backend_registry_.get(it->second);
+            }
+        }
+
+        if (!backend) {
+            for (const auto& b : backend_registry_.list_all()) {
+                try {
+                    auto info = b->poll(job_id);
+                    backend = b;
+                    break;
+                } catch (...) {}
+            }
+        }
+
+        if (!backend) {
+            res.status = 404;
+            res.set_content(nlohmann::json{{"error", "İş bulunamadı"}}.dump(), "application/json; charset=utf-8");
+            return;
+        }
+
+        backend->cancel(job_id);
+        JsonLogger::instance().log("INFO", backend->name(), job_id, "", 0, 0.0, "cancelled", "", "İş kullanıcı tarafından iptal edildi");
+
+        res.status = 200;
+        res.set_content(nlohmann::json{
+            {"job_id", job_id},
+            {"status", "error"},
+            {"stage", "İptal edildi"},
+            {"message", "İş kullanıcı tarafından iptal edildi"}
+        }.dump(2), "application/json; charset=utf-8");
+    });
+
     // 6. GET /api/jobs/:id/result?format=json|tsv|txt
     svr_->Get(R"(/api/jobs/([^/]+)/result)", [this](const httplib::Request& req, httplib::Response& res) {
         std::string job_id = req.matches[1].str();
+        if (!is_valid_job_id(job_id)) {
+            res.status = 400;
+            res.set_content(nlohmann::json{{"error", "Geçersiz iş kimliği formatı"}}.dump(), "application/json; charset=utf-8");
+            return;
+        }
         std::string backend_name;
         {
             std::lock_guard<std::mutex> lock(jobs_map_mutex_);

@@ -5,6 +5,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        INSTALL_BLAST: "0"
     image: blastcpp:latest
     container_name: blastcpp_server
     restart: unless-stopped
@@ -12,6 +14,8 @@ services:
       - "8080:8080"
     volumes:
       - ./data:/blastcpp/data:ro
+      - ./logs:/blastcpp/logs:rw
+      - ./config.json:/blastcpp/config.json:ro
     environment:
       - PORT=8080
-    command: ["--data-dir", "/blastcpp/data", "--port", "8080", "--host", "0.0.0.0", "--web-dir", "/blastcpp/web"]
+    command: ["--data-dir", "/blastcpp/data", "--port", "8080", "--host", "0.0.0.0", "--web-dir", "/blastcpp/web", "--config", "/blastcpp/config.json"]

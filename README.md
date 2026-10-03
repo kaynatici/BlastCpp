@@ -202,9 +202,11 @@ Performs sequence alignment searches against indexed databases:
 ```
 
 ### REST Endpoints
-- `GET /api/databases`: Lists all loaded databases in `data/` with sequence count and length.
-- `POST /api/blast`: Submits an alignment search job (accepts JSON payload with query FASTA, database name, and parameters). Returns `{"job_id": "<uuid>"}`. Input errors return HTTP 400 with user-friendly Turkish error messages.
-- `GET /api/jobs/{id}`: Polls execution progress (`queued`, `running`, `done`, `error`) and stage.
+- `GET /api/backends`: Enumerates all registered search engines (`local_engine`, `blastplus`, `ncbi_remote`), availability status, and their respective database catalogs.
+- `GET /api/databases`: Lists loaded databases for the specified engine (defaults to `local_engine`).
+- `POST /api/blast`: Submits an alignment search job (accepts JSON payload with query FASTA, database name, backend selector, and parameters). Returns `{"job_id": "<uuid>"}`. Input errors return HTTP 400/413/429 with sanitized Turkish error messages.
+- `GET /api/jobs/{id}`: Polls execution progress (`queued`, `running`, `done`, `error`), stage, and estimated wait times (RTOE).
+- `POST /api/jobs/{id}/cancel`: Immediately cancels an in-flight or queued search job across any backend.
 - `GET /api/jobs/{id}/result?format=json|tsv|txt`: Retrieves finished results in JSON, TSV, or pairwise text format.
 - Static Web Assets: Serves `index.html`, `results.html`, `style.css`, and `app.js` at root `/`.
 
@@ -257,7 +259,7 @@ Access the application at `http://localhost:8080`.
 
 ## Testing & Continuous Integration
 
-`blastcpp` includes an exhaustive Catch2 test suite (51 tests) covering all pipeline stages:
+`blastcpp` includes an exhaustive Catch2 test suite (74 tests, 24,961 assertions) covering all pipeline stages:
 
 ```bash
 # Run unit & integration tests

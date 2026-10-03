@@ -125,26 +125,35 @@ TEST_CASE("Server: Full BLAST job submission, polling, and result formatting", "
 
     // 2. Poll until job completes
     bool done = false;
+    bool any_invalid_status = false;
+    bool any_invalid_progress = false;
+    int final_progress = -1;
     for (int retry = 0; retry < 50; ++retry) {
         auto job_res = cli.Get("/api/jobs/" + job_id);
-        REQUIRE(job_res != nullptr);
-        CHECK(job_res->status == 200);
+        if (!job_res || job_res->status != 200) {
+            any_invalid_status = true;
+            break;
+        }
 
         auto job_json = json::parse(job_res->body);
         std::string status = job_json["status"];
         int progress = job_json["progress"];
-        CHECK(progress >= 0);
-        CHECK(progress <= 100);
+        if (progress < 0 || progress > 100) {
+            any_invalid_progress = true;
+        }
 
         if (status == "done") {
             done = true;
-            CHECK(progress == 100);
+            final_progress = progress;
             break;
         } else if (status == "error") {
             FAIL("Job failed with error: " + job_json.value("error", "unknown"));
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
+    CHECK(!any_invalid_status);
+    CHECK(!any_invalid_progress);
+    CHECK(final_progress == 100);
     REQUIRE(done);
 
     // 3. Fetch JSON results
@@ -410,9 +419,13 @@ TEST_CASE("Server: Custom word_size dynamic indexing and search", "[server]") {
     std::string job_id = post_json["job_id"];
 
     bool done = false;
+    bool req_ok = true;
     for (int retry = 0; retry < 50; ++retry) {
         auto job_res = cli.Get("/api/jobs/" + job_id);
-        REQUIRE(job_res != nullptr);
+        if (!job_res) {
+            req_ok = false;
+            break;
+        }
         auto job_json = json::parse(job_res->body);
         if (job_json["status"] == "done") {
             done = true;
@@ -420,6 +433,7 @@ TEST_CASE("Server: Custom word_size dynamic indexing and search", "[server]") {
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
+    CHECK(req_ok);
     REQUIRE(done);
 
     auto res_res = cli.Get("/api/jobs/" + job_id + "/result?format=json");

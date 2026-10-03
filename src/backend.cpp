@@ -439,6 +439,68 @@ AppConfig AppConfig::from_json(const nlohmann::json& j) {
                     throw std::runtime_error("Bilinmeyen yapılandırma anahtarı (limits): " + lkey);
                 }
             }
+        } else if (key == "ncbi") {
+            const auto& ncbi_obj = it.value();
+            for (auto nit = ncbi_obj.begin(); nit != ncbi_obj.end(); ++nit) {
+                const std::string& nkey = nit.key();
+                if (nkey == "email") {
+                    cfg.ncbi.email = nit.value().get<std::string>();
+                } else if (nkey == "tool") {
+                    cfg.ncbi.tool = nit.value().get<std::string>();
+                } else if (nkey == "api_key") {
+                    cfg.ncbi.api_key = nit.value().get<std::string>();
+                } else if (nkey == "base_url") {
+                    cfg.ncbi.base_url = nit.value().get<std::string>();
+                } else if (nkey == "min_request_interval_seconds") {
+                    cfg.ncbi.min_request_interval_seconds = nit.value().get<double>();
+                } else if (nkey == "min_poll_interval_seconds") {
+                    cfg.ncbi.min_poll_interval_seconds = nit.value().get<double>();
+                } else if (nkey == "max_concurrent_jobs") {
+                    cfg.ncbi.max_concurrent_jobs = nit.value().get<size_t>();
+                } else if (nkey == "timeout_seconds") {
+                    cfg.ncbi.timeout_seconds = nit.value().get<int>();
+                } else if (nkey == "max_daily_requests") {
+                    cfg.ncbi.max_daily_requests = nit.value().get<uint32_t>();
+                } else if (nkey == "counter_file") {
+                    cfg.ncbi.counter_file = nit.value().get<std::string>();
+                } else if (nkey == "jobs_file") {
+                    cfg.ncbi.jobs_file = nit.value().get<std::string>();
+                } else if (nkey == "min_query_length") {
+                    cfg.ncbi.min_query_length = nit.value().get<size_t>();
+                } else if (nkey == "max_query_length") {
+                    cfg.ncbi.max_query_length = nit.value().get<size_t>();
+                } else {
+                    throw std::runtime_error("Bilinmeyen yapılandırma anahtarı (ncbi): " + nkey);
+                }
+            }
+        } else if (key == "server") {
+            const auto& s_obj = it.value();
+            for (auto sit = s_obj.begin(); sit != s_obj.end(); ++sit) {
+                const std::string& skey = sit.key();
+                if (skey == "cors_allowed_origins") {
+                    cfg.server.cors_allowed_origins = sit.value().get<std::vector<std::string>>();
+                } else if (skey == "rate_limit_per_minute") {
+                    cfg.server.rate_limit_per_minute = sit.value().get<size_t>();
+                } else {
+                    throw std::runtime_error("Bilinmeyen yapılandırma anahtarı (server): " + skey);
+                }
+            }
+        } else if (key == "logging") {
+            const auto& l_obj = it.value();
+            for (auto lit = l_obj.begin(); lit != l_obj.end(); ++lit) {
+                const std::string& lkey = lit.key();
+                if (lkey == "path") {
+                    cfg.logging.path = lit.value().get<std::string>();
+                } else if (lkey == "max_size_mb") {
+                    cfg.logging.max_size_mb = lit.value().get<size_t>();
+                } else if (lkey == "max_backups") {
+                    cfg.logging.max_backups = lit.value().get<size_t>();
+                } else if (lkey == "enabled") {
+                    cfg.logging.enabled = lit.value().get<bool>();
+                } else {
+                    throw std::runtime_error("Bilinmeyen yapılandırma anahtarı (logging): " + lkey);
+                }
+            }
         } else {
             throw std::runtime_error("Bilinmeyen yapılandırma anahtarı: " + key);
         }
@@ -624,21 +686,30 @@ SearchResult LocalEngineBackend::fetch(const JobHandle& handle) {
     return res;
 }
 
-void LocalEngineBackend::cancel(const JobHandle& /*handle*/) {
-    // Local thread pool tasks cannot be safely aborted mid-loop without cancellation tokens,
-    // but the handle remains recorded.
+void LocalEngineBackend::cancel(const JobHandle& handle) {
+    auto job = job_manager_->get_job(handle);
+    if (job) {
+        std::lock_guard<std::mutex> lk(job->job_mutex);
+        if (job->status.load() == JobStatus::Queued || job->status.load() == JobStatus::Running) {
+            job->status.store(JobStatus::Error);
+            job->stage = "İptal edildi";
+            job->error_message = "İş kullanıcı tarafından iptal edildi";
+        }
+    }
 }
 
 // ---------------- BlastPlusBackend ----------------
 
 BlastPlusBackend::BlastPlusBackend(BlastPlusConfig config)
     : config_(std::move(config)),
-      pool_(std::make_unique<ThreadPool>(config_.max_concurrent_processes > 0 ? config_.max_concurrent_processes : 2)),
-      semaphore_(std::make_unique<std::counting_semaphore<16>>(config_.max_concurrent_processes > 0 ? static_cast<ptrdiff_t>(config_.max_concurrent_processes) : 2)) {
+      semaphore_(std::make_unique<std::counting_semaphore<16>>(config_.max_concurrent_processes > 0 ? static_cast<ptrdiff_t>(config_.max_concurrent_processes) : 2)),
+      pool_(std::make_unique<ThreadPool>(config_.max_concurrent_processes > 0 ? config_.max_concurrent_processes : 2)) {
     check_availability();
 }
 
-BlastPlusBackend::~BlastPlusBackend() = default;
+BlastPlusBackend::~BlastPlusBackend() {
+    pool_.reset();
+}
 
 void BlastPlusBackend::check_availability() {
     auto res = run_subprocess({config_.blastn_path, "-version"}, 5);
@@ -878,14 +949,12 @@ void BlastPlusBackend::process_job(std::shared_ptr<BlastPlusJob> job) {
             if (res.stderr_str.find("Database") != std::string::npos && res.stderr_str.find("not found") != std::string::npos) {
                 err_msg = "BLAST+ veritabanı bulunamadı: " + job->db_name;
             } else if (res.stderr_str.find("FASTA-Reader") != std::string::npos) {
-                err_msg = "Geçersiz FASTA sorgu dizisi";
-            } else {
-                err_msg += ": " + res.stderr_str;
+                err_msg = "Geçersiz FASTA sorgu dizisi formatı";
             }
         }
         std::lock_guard<std::mutex> lk(job->job_mutex);
         job->status.store(JobStatus::Error);
-        job->stage = "error";
+        job->stage = "Hata";
         job->error_message = err_msg;
         return;
     }
@@ -1112,6 +1181,12 @@ void BlastPlusBackend::cancel(const JobHandle& handle) {
     auto it = jobs_.find(handle);
     if (it != jobs_.end()) {
         it->second->cancelled.store(true);
+        std::lock_guard<std::mutex> lk(it->second->job_mutex);
+        if (it->second->status.load() == JobStatus::Queued || it->second->status.load() == JobStatus::Running) {
+            it->second->status.store(JobStatus::Error);
+            it->second->stage = "İptal edildi";
+            it->second->error_message = "İş kullanıcı tarafından iptal edildi";
+        }
     }
 }
 

@@ -7,6 +7,8 @@
 #include "blastcpp/backend.hpp"
 #include "blastcpp/backend_local.hpp"
 #include "blastcpp/backend_blastplus.hpp"
+#include "blastcpp/backend_ncbi.hpp"
+#include "blastcpp/logger.hpp"
 #include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
@@ -210,6 +212,10 @@ public:
     [[nodiscard]] BackendRegistry& backend_registry() { return backend_registry_; }
     [[nodiscard]] const BackendRegistry& backend_registry() const { return backend_registry_; }
 
+    void set_rate_limiter_clock(RateLimiter::ClockFn fn);
+    void set_rate_limits(size_t max_req, std::chrono::seconds window);
+    RateLimiter& rate_limiter() { return *rate_limiter_; }
+
 private:
     void setup_routes();
 
@@ -218,6 +224,7 @@ private:
     std::shared_ptr<DatabaseRegistry> db_registry_;
     std::shared_ptr<LocalEngineBackend> local_backend_;
     std::shared_ptr<BlastPlusBackend> blastplus_backend_;
+    std::shared_ptr<NcbiRemoteBackend> ncbi_backend_;
     BackendRegistry backend_registry_;
 
     mutable std::mutex jobs_map_mutex_;
@@ -227,6 +234,7 @@ private:
     std::thread server_thread_;
     std::atomic<bool> running_{false};
     int bound_port_{-1};
+    std::unique_ptr<RateLimiter> rate_limiter_;
 };
 
 } // namespace blastcpp
