@@ -28,6 +28,9 @@ void print_server_usage(const char* prog_name) {
               << "  --web-dir <dir>     Directory containing web frontend static assets (default: 'web')\n"
               << "  --threads <n>       Number of background worker threads (default: hardware concurrency)\n"
               << "  --max-query <n>     Maximum allowed query length in bases (default: 100000)\n"
+              << "  --config <file>     Path to config.json (default: 'config.json')\n"
+              << "  --blastn-path <p>   Path to blastn binary (default: 'blastn')\n"
+              << "  --blastdb-dir <dir> Directory containing BLAST+ databases (default: 'data')\n"
               << "  -h, --help          Show this help message\n";
 }
 
@@ -39,6 +42,9 @@ int main(int argc, char* argv[]) {
     config.port = 8080;
     config.data_dir = "data";
     config.web_dir = "web";
+    config.config_file = "config.json";
+    config.blastn_path = "blastn";
+    config.blastdb_dir = "data";
     config.num_threads = std::thread::hardware_concurrency() > 0 ? std::thread::hardware_concurrency() : 4;
     config.max_query_length = 100'000;
 
@@ -49,6 +55,12 @@ int main(int argc, char* argv[]) {
             return 0;
         } else if (arg == "--data-dir" && i + 1 < argc) {
             config.data_dir = argv[++i];
+        } else if (arg == "--config" && i + 1 < argc) {
+            config.config_file = argv[++i];
+        } else if (arg == "--blastn-path" && i + 1 < argc) {
+            config.blastn_path = argv[++i];
+        } else if (arg == "--blastdb-dir" && i + 1 < argc) {
+            config.blastdb_dir = argv[++i];
         } else if (arg == "--port" && i + 1 < argc) {
             config.port = std::stoi(argv[++i]);
         } else if (arg == "--host" && i + 1 < argc) {

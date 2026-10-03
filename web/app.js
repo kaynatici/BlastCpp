@@ -105,31 +105,100 @@ function initIndexPage() {
         errorMsg.textContent = '';
     }
 
-    // Load available databases from /api/databases
-    fetch('/api/databases')
+    const backendSelect = document.getElementById('backend-select');
+    const backendDetails = document.getElementById('backend-details');
+    let backendsData = [];
+
+    function updateDatabasesDropdown() {
+        const selectedBackendName = backendSelect ? backendSelect.value : 'local_engine';
+        const backendObj = backendsData.find(b => b.name === selectedBackendName);
+        dbSelect.innerHTML = '';
+
+        if (!backendObj || !Array.isArray(backendObj.databases) || backendObj.databases.length === 0) {
+            dbSelect.innerHTML = '<option value="" disabled selected>Yüklü veritabanı bulunamadı</option>';
+            dbDetails.textContent = 'Lütfen hedef dizine veritabanı ekleyiniz.';
+            return;
+        }
+
+        backendObj.databases.forEach((db, idx) => {
+            const opt = document.createElement('option');
+            opt.value = db.name;
+            const seqInfo = db.sequences ? `${db.sequences.toLocaleString()} dizi, ${db.total_length.toLocaleString()} bp` : (db.size_info || '');
+            const kInfo = db.word_size ? `, k=${db.word_size}` : '';
+            opt.textContent = `${db.name} (${seqInfo}${kInfo})`;
+            if (idx === 0) opt.selected = true;
+            dbSelect.appendChild(opt);
+        });
+
+        dbDetails.textContent = `${backendObj.databases.length} adet veritabanı yüklendi.`;
+    }
+
+    // Load available backends and databases from /api/backends
+    fetch('/api/backends')
         .then(res => res.json())
-        .then(dbs => {
-            dbSelect.innerHTML = '';
-            if (!Array.isArray(dbs) || dbs.length === 0) {
-                dbSelect.innerHTML = '<option value="" disabled selected>Yüklü veritabanı bulunamadı</option>';
-                dbDetails.textContent = 'Lütfen veri dizinine (.bidx) veritabanı ekleyiniz.';
-                return;
+        .then(backends => {
+            backendsData = backends;
+            if (backendSelect) {
+                backendSelect.innerHTML = '';
+                let firstAvailable = null;
+
+                backends.forEach(b => {
+                    const opt = document.createElement('option');
+                    opt.value = b.name;
+                    opt.textContent = b.display_name + (b.available ? '' : ' (Devre Dışı)');
+                    if (!b.available) {
+                        opt.disabled = true;
+                        opt.title = b.reason || 'Kullanılamıyor';
+                    } else if (!firstAvailable) {
+                        firstAvailable = b.name;
+                    }
+                    backendSelect.appendChild(opt);
+                });
+
+                if (firstAvailable) {
+                    backendSelect.value = firstAvailable;
+                }
             }
 
-            dbs.forEach((db, idx) => {
-                const opt = document.createElement('option');
-                opt.value = db.name;
-                opt.textContent = `${db.name} (${db.sequences.toLocaleString()} dizi, ${db.total_length.toLocaleString()} bp, k=${db.word_size})`;
-                if (idx === 0) opt.selected = true;
-                dbSelect.appendChild(opt);
-            });
-
-            dbDetails.textContent = `${dbs.length} adet veritabanı yüklendi.`;
+            updateDatabasesDropdown();
         })
         .catch(err => {
-            dbSelect.innerHTML = '<option value="" disabled selected>Veritabanı listesi alınamadı</option>';
-            dbDetails.textContent = 'Hata: ' + err.message;
+            console.error('Backends fetch error:', err);
+            // Fallback to /api/databases
+            fetch('/api/databases')
+                .then(res => res.json())
+                .then(dbs => {
+                    dbSelect.innerHTML = '';
+                    if (!Array.isArray(dbs) || dbs.length === 0) {
+                        dbSelect.innerHTML = '<option value="" disabled selected>Yüklü veritabanı bulunamadı</option>';
+                        dbDetails.textContent = 'Lütfen veri dizinine veritabanı ekleyiniz.';
+                        return;
+                    }
+                    dbs.forEach((db, idx) => {
+                        const opt = document.createElement('option');
+                        opt.value = db.name;
+                        opt.textContent = `${db.name} (${db.sequences ? db.sequences.toLocaleString() : 0} dizi)`;
+                        if (idx === 0) opt.selected = true;
+                        dbSelect.appendChild(opt);
+                    });
+                });
         });
+
+    if (backendSelect) {
+        backendSelect.addEventListener('change', () => {
+            const bObj = backendsData.find(b => b.name === backendSelect.value);
+            if (backendDetails && bObj) {
+                if (bObj.name === 'local_engine') {
+                    backendDetails.textContent = 'blastcpp C++20 temiz oda algoritması seçildi.';
+                } else if (bObj.name === 'blastplus') {
+                    backendDetails.textContent = 'Yerel NCBI BLAST+ (blastn subprocess) seçildi.';
+                } else {
+                    backendDetails.textContent = bObj.display_name + ' seçildi.';
+                }
+            }
+            updateDatabasesDropdown();
+        });
+    }
 
     // Query character counter
     queryInput.addEventListener('input', () => {
@@ -138,12 +207,17 @@ function initIndexPage() {
         queryStats.textContent = `${bases.toLocaleString()} baz girildi (Maksimum 100.000 baz)`;
     });
 
-    // Sample Query button
+    // Sample Query button (provides authentic matching sequence based on selected database)
     btnSample.addEventListener('click', () => {
         clearError();
-        queryInput.value = `>ornek_sorgu Örnek Nükleotid Dizisi
-GATTACAGATTACAGATTACAGATTACAGATTACAGATTACAGATTACAGATTACAGATTACA
-CGATCGATCGATCGAATCGATCGATCGTAGCTAGCTAGCATCGATCGATCGA`;
+        const selectedDb = dbSelect.value || '';
+        if (selectedDb.includes('lambda')) {
+            queryInput.value = `>lambda_phage_sample Enterobacteria phage lambda segment (NC_001416.1)
+GGGCGGCGACCTCGCGGGTTTTCGCTATTTATGAAAATTTTCCGGTTTAAGGCGTTTCCGTTCTTCTTCGTCATAACTTAATGTTTTTATTTAAAATACCCTCTGAAAAGAAAGGAAACGACAGGTGCTGAAAGCGAGCTTTTTGGCCTCTGTCGTTTCCTTTCTCTGTTTTTGTCCGTGGAATGAACAATGGAAGTCAACAAAAAGCAGCTGGCTGACATTTTCGGTGCGAGTATCCGTACCATTCAGAACTGG`;
+        } else {
+            queryInput.value = `>ecoli_k12_thrA_sample Escherichia coli K-12 thrA gene segment
+AGCTTTTCATTCTGACTGCAACGGGCAATATGTCTCTGTGTGGATTAAAAAAAGAGTGTCTGATAGCAGCTTCTGAACTGGTTACCTGCCGTGAGTAAATTAAAATTTTATTGACTTAGGTCACTAAATACTTTAACCAATATAGGCATAGCGCACAGACAGATAAAAATTACAGAGTACACAACATCCATGAAACGCATTAGCACCACCATTACCACCACCATCACCATTACCACAGGTAACGGTGCGGGCTG`;
+        }
         queryInput.dispatchEvent(new Event('input'));
     });
 
@@ -203,6 +277,7 @@ CGATCGATCGATCGAATCGATCGATCGTAGCTAGCTAGCATCGATCGATCGA`;
 
         // Payload assembly
         const payload = {
+            backend: backendSelect ? backendSelect.value : 'local_engine',
             query: queryText,
             db: selectedDb,
             word_size: parseInt(document.getElementById('param-wordsize').value, 10),
@@ -348,8 +423,21 @@ function renderSummary(data) {
     document.getElementById('summary-query-len').textContent = `${q.query_length.toLocaleString()} bp`;
     
     const dbInfo = data.database || {};
-    document.getElementById('summary-db-name').textContent = `${(dbInfo.num_sequences || 0).toLocaleString()} dizi (${(dbInfo.total_length || 0).toLocaleString()} bp)`;
+    const dbName = dbInfo.name ? `${dbInfo.name} ` : '';
+    const seqStr = dbInfo.num_sequences ? `${(dbInfo.num_sequences || 0).toLocaleString()} dizi (${(dbInfo.total_length || 0).toLocaleString()} bp)` : (dbInfo.name || '-');
+    document.getElementById('summary-db-name').textContent = dbName ? `${dbName}(${seqStr})` : seqStr;
     
+    const engineElem = document.getElementById('summary-engine');
+    if (engineElem) {
+        let engName = 'Kendi Motorum (blastcpp)';
+        if (data.backend === 'blastplus') {
+            engName = 'Yerel BLAST+ (blastn)';
+        } else if (data.backend && data.backend !== 'local_engine') {
+            engName = data.backend;
+        }
+        engineElem.textContent = engName;
+    }
+
     const hitCount = q.hits ? q.hits.length : 0;
     document.getElementById('summary-hit-count').textContent = hitCount.toLocaleString();
 }

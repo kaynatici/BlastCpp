@@ -3,33 +3,35 @@
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg)](https://en.cppreference.com/w/cpp/20)
 [![CMake](https://img.shields.io/badge/CMake-3.20%2B-brightgreen.svg)](https://cmake.org/)
 [![Docker](https://img.shields.io/badge/Docker-Ready-blue.svg)](https://www.docker.com/)
-[![Tests](https://img.shields.io/badge/Tests-51%2F51%20Passed-success.svg)](#testing--continuous-integration)
+[![Tests](https://img.shields.io/badge/Tests-59%2F59%20Passed-success.svg)](#testing--continuous-integration)
 
 **`blastcpp`** is an educational, clean-room local nucleotide sequence alignment engine (blastn-style) written in modern C++20 for an undergraduate graduation thesis. It implements the complete seed-and-extend local alignment pipeline—direct-addressing CSR k-mer indexing, two-hit ungapped extension with X-dropoff, Gotoh banded affine gapped dynamic programming, and Karlin-Altschul statistical significance modeling—without wrapping or depending on NCBI BLAST+.
 
-In addition to the core search library and CLI tools, `blastcpp` provides an asynchronous REST API job server and a pure static, zero-dependency offline web frontend styled after the NCBI BLAST web interface with full Turkish localization.
+In addition to the core search library and CLI tools, `blastcpp` provides a multi-backend search abstraction supporting both the clean-room engine (`local_engine`) and local NCBI BLAST+ (`blastplus`), an asynchronous REST API job server, and a pure static, zero-dependency offline web frontend styled after the NCBI BLAST web interface with full Turkish localization.
 
 ---
 
 ## Table of Contents
 1. [Key Features](#key-features)
 2. [Architecture & Pipeline](#architecture--pipeline)
-3. [Prerequisites & Building](#prerequisites--building)
-4. [CLI Usage](#cli-usage)
+3. [Search Backend Architecture](#search-backend-architecture)
+4. [Prerequisites & Building](#prerequisites--building)
+5. [CLI Usage](#cli-usage)
    - [Database Creation (`makedb`)](#database-creation-makedb)
    - [Local Alignment Search (`search`)](#local-alignment-search-search)
-5. [HTTP API & Web Server](#http-api--web-server)
-6. [Web Frontend UI](#web-frontend-ui)
-7. [Docker Deployment](#docker-deployment)
-8. [Testing & Continuous Integration](#testing--continuous-integration)
-9. [Project Directory Layout](#project-directory-layout)
-10. [License](#license)
+6. [HTTP API & Web Server](#http-api--web-server)
+7. [Web Frontend UI](#web-frontend-ui)
+8. [Docker Deployment](#docker-deployment)
+9. [Testing & Continuous Integration](#testing--continuous-integration)
+10. [Project Directory Layout](#project-directory-layout)
+11. [License](#license)
 
 ---
 
 ## Key Features
 
 - **Standard C++20 Architecture**: Memory safety with RAII, `std::span`, `std::string_view`, zero heap allocations per seed hit, and `std::jthread` parallelism.
+- **Interchangeable Search Backends**: Unified `SearchBackend` interface supporting the native clean-room engine (`local_engine`) and local NCBI BLAST+ binary (`blastplus`) with identical output schemas.
 - **CSR K-mer Indexing**: Compressed Sparse Row (counting sort) direct lookup table ($4^k + 1$ entries) supporting word sizes $7 \le k \le 16$ with $O(1)$ lookup time.
 - **Symmetric DUST Masking**: Morgulis et al. (2006) algorithm for low-complexity query filtering (64-bp sliding windows, threshold 20).
 - **Ungapped X-Drop Extension**: Configurable single-hit and two-hit rules with diagonal grouping and redundant seed suppression.
@@ -37,7 +39,7 @@ In addition to the core search library and CLI tools, `blastcpp` provides an asy
 - **Karlin-Altschul Statistics**: Rigorous bit score calculation, iterative database length adjustment ($m', n'$), and exact E-value evaluation.
 - **Standard Output Formats**: Tabular TSV (`outfmt 6`), pairwise text report (`outfmt 0`), and structured JSON.
 - **Multi-Strand Support**: Evaluates Plus, Minus (reverse complement), or Both strands with BLAST-standard coordinate formatting ($s_{\text{start}} > s_{\text{end}}$ for minus hits).
-- **Embedded Web Server & GUI**: Fixed-size thread pool, UUID job queue, real-time stage progress polling, interactive SVG hit distribution map, and sortable results table.
+- **Embedded Web Server & GUI**: Dynamic backend selection, fixed-size thread pool, UUID job queue, real-time stage progress polling, interactive SVG hit distribution map, and sortable results table.
 
 ---
 
@@ -64,6 +66,45 @@ In addition to the core search library and CLI tools, `blastcpp` provides an asy
          |
   [ Output Formats ] -------> (outfmt 6 TSV / outfmt 0 Text / JSON)
 ```
+
+---
+
+## Search Backend Architecture
+
+`blastcpp` implements a polymorphic backend abstraction (`SearchBackend`) managed by a thread-safe `BackendRegistry`:
+
+```
+                    +---------------------------+
+                    |   SearchBackend (Base)    |
+                    +-------------+-------------+
+                                  |
+            +---------------------+---------------------+
+            |                                           |
+            v                                           v
++-----------------------+                   +-----------------------+
+|  LocalEngineBackend   |                   |   BlastPlusBackend    |
++-----------------------+                   +-----------------------+
+| - Clean-room C++20    |                   | - Local `blastn` CLI  |
+| - In-memory CSR index |                   | - Secure subprocess   |
+| - Custom Gotoh DP     |                   | - `-outfmt 15` parser |
+| - Native stats        |                   | - Temp file RAII      |
++-----------------------+                   +-----------------------+
+```
+
+### Supported Backends:
+1. **`local_engine`** (Default): In-memory C++20 clean-room alignment engine.
+2. **`blastplus`**: Subprocess runner interfacing with local NCBI BLAST+ (`blastn`). Enabled automatically when `blastn` is detected in system path.
+
+### Downloading NCBI BLAST Databases:
+A helper script is provided to download curated NCBI nucleotide databases:
+```bash
+# List available databases and disk requirements
+python3 scripts/fetch_ncbi_blastdb.py --list
+
+# Download and decompress viral representative genomes
+python3 scripts/fetch_ncbi_blastdb.py --db ref_viruses_rep_genomes --outdir data
+```
+
 
 ---
 

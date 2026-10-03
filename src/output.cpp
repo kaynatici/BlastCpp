@@ -1,4 +1,5 @@
 #include "blastcpp/output.hpp"
+#include "blastcpp/backend.hpp"
 #include <nlohmann/json.hpp>
 #include <iomanip>
 #include <sstream>
@@ -120,7 +121,7 @@ void write_outfmt6(std::ostream& os, const QueryResult& result) {
     }
 }
 
-void write_outfmt0(std::ostream& os, const QueryResult& result, const Database& db) {
+void write_outfmt0(std::ostream& os, const QueryResult& result, size_t num_sequences, size_t total_length) {
     os << "BLASTN (blastcpp 0.1.0)\n\n";
     os << "Query= " << result.query_id;
     if (!result.query_description.empty()) {
@@ -128,7 +129,7 @@ void write_outfmt0(std::ostream& os, const QueryResult& result, const Database& 
     }
     os << "\nLength=" << result.query_length << "\n\n";
 
-    os << "Database: " << db.num_sequences() << " sequences; " << db.total_length() << " total letters\n\n";
+    os << "Database: " << num_sequences << " sequences; " << total_length << " total letters\n\n";
 
     if (result.hits.empty()) {
         os << "***** No hits found *****\n\n";
@@ -318,10 +319,22 @@ std::string format_outfmt6(const std::vector<QueryResult>& results) {
     return ss.str();
 }
 
+void write_outfmt0(std::ostream& os, const QueryResult& result, const Database& db) {
+    write_outfmt0(os, result, db.num_sequences(), db.total_length());
+}
+
 std::string format_outfmt0(const std::vector<QueryResult>& results, const Database& db) {
     std::ostringstream ss;
     for (const auto& res : results) {
         write_outfmt0(ss, res, db);
+    }
+    return ss.str();
+}
+
+std::string format_outfmt0(const SearchResult& result) {
+    std::ostringstream ss;
+    for (const auto& res : result.results) {
+        write_outfmt0(ss, res, result.db_num_sequences, result.db_total_length);
     }
     return ss.str();
 }
@@ -354,5 +367,32 @@ std::string format_json(
     return root.dump(2);
 }
 
+std::string format_json(const SearchResult& result) {
+    nlohmann::json root;
+    root["backend"] = result.backend;
+    root["database"] = {
+        {"name", result.db_name},
+        {"num_sequences", result.db_num_sequences},
+        {"total_length", result.db_total_length}
+    };
+    root["params"] = {
+        {"word_size", result.params.word_size},
+        {"evalue_threshold", result.params.evalue_threshold},
+        {"max_target_seqs", result.params.max_target_seqs},
+        {"strand", to_string(result.params.strand)},
+        {"dust", result.params.dust}
+    };
+    root["queries"] = nlohmann::json::array();
+
+    for (const auto& res : result.results) {
+        std::ostringstream ss;
+        write_json(ss, res);
+        root["queries"].push_back(nlohmann::json::parse(ss.str()));
+    }
+
+    return root.dump(2);
+}
+
 } // namespace blastcpp
+
 

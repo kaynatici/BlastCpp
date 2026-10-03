@@ -1,0 +1,14 @@
+{
+  "blastn_path": "blastn",
+  "blastdb_dir": "data",
+  "enabled_backends": [
+    "local_engine",
+    "blastplus"
+  ],
+  "limits": {
+    "max_query_length": 100000,
+    "max_concurrent_jobs": 4,
+    "timeout_seconds": 600,
+    "max_blastn_processes": 2
+  }
+}

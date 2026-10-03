@@ -50,6 +50,7 @@ add_library(blastcpp_core
     src/stats.cpp
     src/search.cpp
     src/output.cpp
+    src/backend.cpp
     src/server.cpp
 )
 
@@ -101,6 +102,7 @@ if(BUILD_TESTING)
         tests/test_stats.cpp
         tests/test_search.cpp
         tests/test_server.cpp
+        tests/test_backend.cpp
     )
 
     target_link_libraries(blastcpp_tests PRIVATE

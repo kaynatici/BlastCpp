@@ -36,7 +36,7 @@
 
                 <div class="form-group">
                     <label for="query-input" class="form-label">FASTA başlığı veya doğrudan nükleotid dizisi (A, C, G, T, N)</label>
-                    <textarea id="query-input" class="form-control" placeholder=">örnek_dizi&#10;GATTACAGATTACAGATTACAGATTACAGATTACA..." rows="8" required></textarea>
+                    <textarea id="query-input" class="form-control" placeholder=">ornek_sorgu E. coli K-12 thrA segmenti&#10;AGCTTTTCATTCTGACTGCAACGGGCAATATGTCTCTGTGTGGATTAAAAAAAGAGTGTCTGATAGCAGCTTCTGAACTGGTTACCTGCCGTGAGTAA..." rows="8" required></textarea>
                     <div class="form-hint" id="query-stats">0 baz girildi (Maksimum 100.000 baz)</div>
                 </div>
 
@@ -53,6 +53,23 @@
                         </button>
                     </div>
                     <button type="button" id="btn-clear" class="btn btn-secondary btn-sm">Temizle</button>
+                </div>
+            </div>
+
+            <!-- Engine / Backend Selection Card -->
+            <div class="card">
+                <div class="card-title">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+                    Arama Motoru Seçimi (Engine Backend)
+                </div>
+
+                <div class="form-group">
+                    <label for="backend-select" class="form-label">Kullanılacak Hizalama Motoru</label>
+                    <select id="backend-select" class="form-control" required>
+                        <option value="local_engine" selected>Kendi Motorum (blastcpp - C++20)</option>
+                        <option value="blastplus">Yerel BLAST+ (blastn)</option>
+                    </select>
+                    <div class="form-hint" id="backend-details">blastcpp C++20 temiz oda algoritması seçildi.</div>
                 </div>
             </div>
 

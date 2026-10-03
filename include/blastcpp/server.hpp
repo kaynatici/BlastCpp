@@ -4,6 +4,9 @@
 #include "blastcpp/index.hpp"
 #include "blastcpp/search.hpp"
 #include "blastcpp/output.hpp"
+#include "blastcpp/backend.hpp"
+#include "blastcpp/backend_local.hpp"
+#include "blastcpp/backend_blastplus.hpp"
 #include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
@@ -75,18 +78,6 @@ private:
     mutable std::mutex mutex_;
     std::unordered_map<std::string, std::shared_ptr<DatabaseIndex>> databases_;
 };
-
-/**
- * @brief Job execution lifecycle status.
- */
-enum class JobStatus {
-    Queued,
-    Running,
-    Done,
-    Error
-};
-
-[[nodiscard]] std::string to_string(JobStatus status);
 
 /**
  * @brief Background search job descriptor.
@@ -182,12 +173,15 @@ struct ServerConfig {
     int port{8080};
     std::filesystem::path data_dir{"data"};
     std::filesystem::path web_dir{"web"};
+    std::filesystem::path config_file{"config.json"};
+    std::string blastn_path{"blastn"};
+    std::filesystem::path blastdb_dir{"data"};
     size_t num_threads{std::thread::hardware_concurrency() > 0 ? std::thread::hardware_concurrency() : 2};
     size_t max_query_length{100'000};
 };
 
 /**
- * @brief REST HTTP server providing database discovery, BLAST job dispatching, and static web UI hosting.
+ * @brief REST HTTP server providing database discovery, multi-backend BLAST job dispatching, and static web UI hosting.
  */
 class BlastServer {
 public:
@@ -211,16 +205,24 @@ public:
 
     [[nodiscard]] bool is_running() const { return running_.load(); }
     [[nodiscard]] int bound_port() const { return bound_port_; }
-    [[nodiscard]] DatabaseRegistry& registry() { return registry_; }
-    [[nodiscard]] const DatabaseRegistry& registry() const { return registry_; }
-    [[nodiscard]] JobManager& job_manager() { return *job_manager_; }
+    [[nodiscard]] DatabaseRegistry& registry() { return *db_registry_; }
+    [[nodiscard]] const DatabaseRegistry& registry() const { return *db_registry_; }
+    [[nodiscard]] BackendRegistry& backend_registry() { return backend_registry_; }
+    [[nodiscard]] const BackendRegistry& backend_registry() const { return backend_registry_; }
 
 private:
     void setup_routes();
 
     ServerConfig config_;
-    DatabaseRegistry registry_;
-    std::unique_ptr<JobManager> job_manager_;
+    AppConfig app_config_;
+    std::shared_ptr<DatabaseRegistry> db_registry_;
+    std::shared_ptr<LocalEngineBackend> local_backend_;
+    std::shared_ptr<BlastPlusBackend> blastplus_backend_;
+    BackendRegistry backend_registry_;
+
+    mutable std::mutex jobs_map_mutex_;
+    std::unordered_map<std::string, std::string> job_to_backend_;
+
     std::unique_ptr<httplib::Server> svr_;
     std::thread server_thread_;
     std::atomic<bool> running_{false};

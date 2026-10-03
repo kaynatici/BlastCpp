@@ -374,3 +374,60 @@ TEST_CASE("Server: Concurrent submission of 8 jobs all succeed", "[server]") {
 
     server.stop();
 }
+
+TEST_CASE("Server: Custom word_size dynamic indexing and search", "[server]") {
+    ServerConfig config;
+    config.host = "127.0.0.1";
+    config.port = 0;
+    config.data_dir = "";
+    config.web_dir = "";
+    config.num_threads = 2;
+
+    BlastServer server(config);
+    auto mock_db = create_mock_database(11);
+    server.registry().add("test_db_k11", mock_db);
+
+    REQUIRE(server.start(true));
+    int port = server.bound_port();
+    httplib::Client cli("127.0.0.1", port);
+    cli.set_connection_timeout(5, 0);
+    cli.set_read_timeout(5, 0);
+
+    // Query with short seed (k=7) that requires dynamic index
+    json req_body = {
+        {"query", ">query_short\nGATTACA"},
+        {"db", "test_db_k11"},
+        {"word_size", 7},
+        {"evalue", 100.0}
+    };
+
+    auto post_res = cli.Post("/api/blast", req_body.dump(), "application/json");
+    REQUIRE(post_res != nullptr);
+    CHECK(post_res->status == 200);
+
+    auto post_json = json::parse(post_res->body);
+    REQUIRE(post_json.contains("job_id"));
+    std::string job_id = post_json["job_id"];
+
+    bool done = false;
+    for (int retry = 0; retry < 50; ++retry) {
+        auto job_res = cli.Get("/api/jobs/" + job_id);
+        REQUIRE(job_res != nullptr);
+        auto job_json = json::parse(job_res->body);
+        if (job_json["status"] == "done") {
+            done = true;
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    REQUIRE(done);
+
+    auto res_res = cli.Get("/api/jobs/" + job_id + "/result?format=json");
+    REQUIRE(res_res != nullptr);
+    CHECK(res_res->status == 200);
+
+    auto res_json = json::parse(res_res->body);
+    CHECK(res_json.contains("queries"));
+
+    server.stop();
+}

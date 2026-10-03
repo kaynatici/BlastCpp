@@ -443,5 +443,45 @@ Profiling was conducted using `gprof` on *E. coli* K-12 and Lambda phage dataset
 4. **SIMD & Bit-Parallel DP Acceleration**:
    - Vectorize banded Gotoh dynamic programming using AVX2/AVX-512 and Myers' bit-parallel algorithm for high-throughput alignment passes.
 
+---
+
+### Milestone Log: Part 11a (SearchBackend Abstraction & Local BLAST+ Backend)
+- **SearchBackend Abstraction (`include/blastcpp/backend.hpp`, `src/backend.cpp`)**:
+  - Unified interface: `name()`, `is_available()`, `list_databases()`, `submit()`, `poll()`, `fetch()`, `cancel()`.
+  - `DbInfo` metadata, `JobStatusInfo` progress tracking, and structured `SearchResult`.
+  - `BackendRegistry` dynamic engine registration and lookup with thread safety.
+  - Moved clean-room engine behind `LocalEngineBackend` (`include/blastcpp/backend_local.hpp`) with zero behavior change.
+- **Local BLAST+ Backend (`include/blastcpp/backend_blastplus.hpp`)**:
+  - Automatic detection of `blastn` CLI binary at startup (`blastn -version`).
+  - Subprocess runner with safe argument array execution (fork/execve style, no shell injection vector), RAII temporary query file cleanup with `chmod 0600` permissions, and process-group SIGKILL termination on timeout.
+  - Strict parameter whitelisting and regex-based database validation (`^[A-Za-z0-9_.-]+$`).
+  - Native parser for NCBI BLAST+ `-outfmt 15` (single-file JSON) with CIGAR calculation, coordinate normalization, and tabular `-outfmt 6` conversion.
+  - User-friendly Turkish error message mapping for process exit codes and database errors.
+- **Configuration (`config.json`)**:
+  - Centralized JSON configuration loading with strict validation rejecting unknown keys.
+  - Configurable `blastn_path`, `blastdb_dir`, backend enable flags, query length limits, and subprocess timeout.
+- **Database Fetch Tool (`scripts/fetch_ncbi_blastdb.py`)**:
+  - Python script wrapping NCBI `update_blastdb.pl --decompress`.
+  - Curated database catalog with approximate disk requirements and interactive confirmation:
+    - `ref_viruses_rep_genomes` (~220 MB archive / ~650 MB uncompressed, source: NCBI BLAST DB FTP, Oct 2026).
+    - `16S_ribosomal_RNA` (~15 MB archive / ~45 MB uncompressed, source: NCBI BLAST DB FTP, Oct 2026).
+    - `refseq_select_rna` (~1.2 GB archive / ~3.8 GB uncompressed, source: NCBI BLAST DB FTP, Oct 2026).
+    - Other NCBI standard databases (`nt`, `ref_euk_rep_genomes`, `ref_prok_rep_genomes`).
+- **REST API & Web UI Extensions**:
+  - Added `GET /api/backends` endpoint listing available engines and their supported databases.
+  - Extended `POST /api/blast` to support backend selection (`"local_engine"`, `"blastplus"`).
+  - Turkish Web UI: Added "Arama Motoru" engine dropdown selector, dynamic database lists per backend, disabled state with tooltip explanations for unavailable engines, and engine identification in results summary.
+- **Validation & Test Suite**:
+  - Added 8 new unit and integration tests in `tests/test_backend.cpp` (59 total tests):
+    - Config loading and schema rejection
+    - BackendRegistry dynamic lookup
+    - Parameter injection rejection (command injection, path traversal)
+    - Parameter range validation
+    - Outfmt 15 JSON parsing
+    - Stub failure modes (timeout kill, non-zero exit)
+    - LocalEngine vs BlastPlus real alignment schema parity
+  - 100% test pass rate on Release, ASan/UBSan, and TSan builds.
+
+
 
 

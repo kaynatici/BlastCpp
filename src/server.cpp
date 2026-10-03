@@ -20,7 +20,6 @@ std::string generate_uuid_v4() {
     uint64_t part1 = dis(gen);
     uint64_t part2 = dis(gen);
 
-    // Set UUID v4 version (4) and variant (10xx)
     part1 = (part1 & 0xFFFFFFFFFFFF0FFFULL) | 0x0000000000004000ULL;
     part2 = (part2 & 0x3FFFFFFFFFFFFFFFULL) | 0x8000000000000000ULL;
 
@@ -48,16 +47,6 @@ bool is_valid_nucleotide_char(char c) {
 }
 
 } // anonymous namespace
-
-std::string to_string(JobStatus status) {
-    switch (status) {
-        case JobStatus::Queued:  return "queued";
-        case JobStatus::Running: return "running";
-        case JobStatus::Done:    return "done";
-        case JobStatus::Error:   return "error";
-    }
-    return "queued";
-}
 
 // ---------------- DatabaseRegistry ----------------
 
@@ -109,7 +98,6 @@ std::vector<DatabaseInfo> DatabaseRegistry::list() const {
     }
     return infos;
 }
-
 
 bool DatabaseRegistry::contains(const std::string& name) const {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -226,14 +214,22 @@ std::string JobManager::submit_job(
                 job->stage = std::string(stage);
             };
 
+            std::shared_ptr<const WordIndex> active_index;
+            if (job->params.word_size == job->db_idx->index().k()) {
+                active_index = std::shared_ptr<const WordIndex>(job->db_idx, &job->db_idx->index());
+            } else {
+                auto dynamic_idx = std::make_shared<WordIndex>(job->params.word_size);
+                dynamic_idx->build(job->db_idx->database());
+                active_index = dynamic_idx;
+            }
+
             auto results = search_all(
                 job->db_idx->database(),
-                job->db_idx->index(),
+                *active_index,
                 job->query_records,
                 job->params,
                 progress_cb
             );
-
 
             {
                 std::lock_guard<std::mutex> lk(job->job_mutex);
@@ -278,11 +274,35 @@ void JobManager::cleanup_expired(std::chrono::seconds max_age) {
 
 BlastServer::BlastServer(ServerConfig config)
     : config_(std::move(config)),
-      job_manager_(std::make_unique<JobManager>(config_.num_threads)),
+      db_registry_(std::make_shared<DatabaseRegistry>()),
       svr_(std::make_unique<httplib::Server>()) {
-    if (!config_.data_dir.empty()) {
-        registry_.load_directory(config_.data_dir);
+    
+    // Load config.json if available
+    try {
+        app_config_ = AppConfig::load_from_file(config_.config_file);
+    } catch (const std::exception& e) {
+        std::cerr << "Warning: Could not load " << config_.config_file << ": " << e.what() << '\n';
     }
+
+    if (!config_.data_dir.empty()) {
+        db_registry_->load_directory(config_.data_dir);
+    }
+
+    // Register LocalEngineBackend
+    local_backend_ = std::make_shared<LocalEngineBackend>(db_registry_, config_.num_threads);
+    backend_registry_.register_backend(local_backend_);
+
+    // Register BlastPlusBackend
+    BlastPlusConfig bp_cfg;
+    bp_cfg.blastn_path = !config_.blastn_path.empty() ? config_.blastn_path : app_config_.blastn_path;
+    bp_cfg.blastdb_dir = !config_.blastdb_dir.empty() ? config_.blastdb_dir : app_config_.blastdb_dir;
+    bp_cfg.timeout_seconds = app_config_.limits.timeout_seconds;
+    bp_cfg.max_concurrent_processes = app_config_.limits.max_blastn_processes;
+    bp_cfg.num_threads = 2;
+
+    blastplus_backend_ = std::make_shared<BlastPlusBackend>(bp_cfg);
+    backend_registry_.register_backend(blastplus_backend_);
+
     setup_routes();
 }
 
@@ -308,22 +328,67 @@ void BlastServer::setup_routes() {
         return httplib::Server::HandlerResponse::Unhandled;
     });
 
-    // 2. GET /api/databases
-    svr_->Get("/api/databases", [this](const httplib::Request&, httplib::Response& res) {
-        auto dbs = registry_.list();
+    // 2. GET /api/backends
+    svr_->Get("/api/backends", [this](const httplib::Request&, httplib::Response& res) {
+        auto backends = backend_registry_.list_all();
         nlohmann::json arr = nlohmann::json::array();
-        for (const auto& db_info : dbs) {
+        for (const auto& backend : backends) {
+            auto avail = backend->is_available();
+            auto dbs = backend->list_databases();
+            nlohmann::json dbs_arr = nlohmann::json::array();
+            for (const auto& db : dbs) {
+                nlohmann::json db_j = {
+                    {"name", db.name},
+                    {"description", db.description},
+                    {"backend", db.backend},
+                    {"size_info", db.size_info}
+                };
+                if (db.sequences > 0) db_j["sequences"] = db.sequences;
+                if (db.total_length > 0) db_j["total_length"] = db.total_length;
+                if (db.word_size > 0) db_j["word_size"] = db.word_size;
+                dbs_arr.push_back(std::move(db_j));
+            }
             arr.push_back({
-                {"name", db_info.name},
-                {"sequences", db_info.sequences},
-                {"total_length", db_info.total_length},
-                {"word_size", db_info.word_size}
+                {"name", backend->name()},
+                {"display_name", backend->display_name()},
+                {"available", avail.available},
+                {"reason", avail.reason},
+                {"databases", std::move(dbs_arr)}
             });
         }
         res.set_content(arr.dump(2), "application/json; charset=utf-8");
     });
 
-    // 3. POST /api/blast
+    // 3. GET /api/databases (backward compatible)
+    svr_->Get("/api/databases", [this](const httplib::Request& req, httplib::Response& res) {
+        std::string backend_name = "local_engine";
+        if (req.has_param("backend")) {
+            backend_name = req.get_param_value("backend");
+        }
+
+        auto backend = backend_registry_.get(backend_name);
+        if (!backend) {
+            backend = local_backend_;
+        }
+
+        auto dbs = backend->list_databases();
+        nlohmann::json arr = nlohmann::json::array();
+        for (const auto& db_info : dbs) {
+            nlohmann::json db_j = {
+                {"name", db_info.name},
+                {"description", db_info.description},
+                {"backend", db_info.backend},
+                {"size_info", db_info.size_info},
+                {"sequences", db_info.sequences},
+                {"total_length", db_info.total_length},
+                {"word_size", db_info.word_size}
+            };
+            arr.push_back(std::move(db_j));
+        }
+        res.set_content(arr.dump(2), "application/json; charset=utf-8");
+    });
+
+    // 4. POST /api/blast
     svr_->Post("/api/blast", [this](const httplib::Request& req, httplib::Response& res) {
         nlohmann::json req_json;
         try {
@@ -338,6 +403,25 @@ void BlastServer::setup_routes() {
             !req_json.contains("db") || !req_json["db"].is_string()) {
             res.status = 400;
             res.set_content(nlohmann::json{{"error", "Zorunlu alanlar eksik (query, db)"}}.dump(), "application/json; charset=utf-8");
+            return;
+        }
+
+        std::string backend_name = "local_engine";
+        if (req_json.contains("backend") && req_json["backend"].is_string()) {
+            backend_name = req_json["backend"].get<std::string>();
+        }
+
+        auto backend = backend_registry_.get(backend_name);
+        if (!backend) {
+            res.status = 400;
+            res.set_content(nlohmann::json{{"error", "Bilinmeyen arama motoru: " + backend_name}}.dump(), "application/json; charset=utf-8");
+            return;
+        }
+
+        auto avail = backend->is_available();
+        if (!avail.available) {
+            res.status = 400;
+            res.set_content(nlohmann::json{{"error", "Seçilen arama motoru kullanılamıyor: " + avail.reason}}.dump(), "application/json; charset=utf-8");
             return;
         }
 
@@ -358,7 +442,6 @@ void BlastServer::setup_routes() {
             if (query_str[first] == '>') {
                 records = read_fasta(query_str);
             } else {
-                // Raw sequence string: validate characters first
                 for (char c : query_str) {
                     if (std::isspace(static_cast<unsigned char>(c))) continue;
                     if (!is_valid_nucleotide_char(c)) {
@@ -385,7 +468,6 @@ void BlastServer::setup_routes() {
             return;
         }
 
-        // Validate characters across parsed records
         for (const auto& rec : records) {
             if (rec.codes.empty()) {
                 res.status = 400;
@@ -394,7 +476,6 @@ void BlastServer::setup_routes() {
             }
         }
 
-        // Check query length
         size_t total_query_len = 0;
         for (const auto& rec : records) {
             total_query_len += rec.codes.size();
@@ -405,25 +486,39 @@ void BlastServer::setup_routes() {
             return;
         }
 
-        // Check database existence
-        auto db_idx = registry_.get(db_name);
-        if (!db_idx) {
-            res.status = 400;
-            res.set_content(nlohmann::json{{"error", "Belirtilen veritabanı bulunamadı: " + db_name}}.dump(), "application/json; charset=utf-8");
-            return;
+        // Validate backend specific database existence
+        if (backend_name == "local_engine") {
+            auto db_idx = db_registry_->get(db_name);
+            if (!db_idx) {
+                res.status = 400;
+                res.set_content(nlohmann::json{{"error", "Belirtilen veritabanı bulunamadı: " + db_name}}.dump(), "application/json; charset=utf-8");
+                return;
+            }
+        } else if (backend_name == "blastplus") {
+            if (!blastplus_backend_->validate_db_name(db_name)) {
+                res.status = 400;
+                res.set_content(nlohmann::json{{"error", "Belirtilen BLAST+ veritabanı bulunamadı: " + db_name}}.dump(), "application/json; charset=utf-8");
+                return;
+            }
         }
 
-        // Validate optional parameters
         SearchParams params;
-        params.word_size = db_idx->index().k();
         params.max_query_length = config_.max_query_length;
-
+        if (backend_name == "local_engine") {
+            auto db_idx = db_registry_->get(db_name);
+            if (db_idx) params.word_size = db_idx->index().k();
+        }
 
         if (req_json.contains("word_size")) {
             int k = req_json["word_size"].get<int>();
-            if (k < 7 || k > 16) {
+            if (backend_name == "local_engine" && (k < 7 || k > 16)) {
                 res.status = 400;
                 res.set_content(nlohmann::json{{"error", "Geçersiz kelime boyutu (word size 7 ile 16 arasında olmalıdır)"}}.dump(), "application/json; charset=utf-8");
+                return;
+            }
+            if (k < 4 || k > 64) {
+                res.status = 400;
+                res.set_content(nlohmann::json{{"error", "Geçersiz kelime boyutu (word size 4 ile 64 arasında olmalıdır)"}}.dump(), "application/json; charset=utf-8");
                 return;
             }
             params.word_size = static_cast<uint32_t>(k);
@@ -494,64 +589,119 @@ void BlastServer::setup_routes() {
             params.flank = fl;
         }
 
-        // Submit job
-        std::string job_id = job_manager_->submit_job(db_name, std::move(records), params, db_idx);
-        res.status = 200;
-        res.set_content(nlohmann::json{{"job_id", job_id}}.dump(), "application/json; charset=utf-8");
+        try {
+            std::string job_id = backend->submit(db_name, std::move(records), params);
+            {
+                std::lock_guard<std::mutex> lock(jobs_map_mutex_);
+                job_to_backend_[job_id] = backend_name;
+            }
+            res.status = 200;
+            res.set_content(nlohmann::json{{"job_id", job_id}}.dump(), "application/json; charset=utf-8");
+        } catch (const std::exception& e) {
+            res.status = 400;
+            res.set_content(nlohmann::json{{"error", e.what()}}.dump(), "application/json; charset=utf-8");
+        }
     });
 
-    // 4. GET /api/jobs/:id
+    // 5. GET /api/jobs/:id
     svr_->Get(R"(/api/jobs/([^/]+))", [this](const httplib::Request& req, httplib::Response& res) {
         std::string job_id = req.matches[1].str();
-        auto job = job_manager_->get_job(job_id);
-        if (!job) {
+        std::string backend_name;
+        {
+            std::lock_guard<std::mutex> lock(jobs_map_mutex_);
+            auto it = job_to_backend_.find(job_id);
+            if (it != job_to_backend_.end()) {
+                backend_name = it->second;
+            }
+        }
+
+        std::shared_ptr<SearchBackend> backend;
+        if (!backend_name.empty()) {
+            backend = backend_registry_.get(backend_name);
+        }
+
+        if (!backend) {
+            // Check all backends
+            for (const auto& b : backend_registry_.list_all()) {
+                try {
+                    auto info = b->poll(job_id);
+                    backend = b;
+                    break;
+                } catch (...) {}
+            }
+        }
+
+        if (!backend) {
             res.status = 404;
             res.set_content(nlohmann::json{{"error", "İş bulunamadı"}}.dump(), "application/json; charset=utf-8");
             return;
         }
 
-        nlohmann::json resp;
-        resp["id"] = job->id;
-        resp["status"] = to_string(job->status.load());
-        resp["progress"] = job->progress.load();
-
-        {
-            std::lock_guard<std::mutex> lk(job->job_mutex);
-            resp["stage"] = job->stage;
-            if (job->status.load() == JobStatus::Error) {
-                resp["error"] = job->error_message;
+        try {
+            auto info = backend->poll(job_id);
+            nlohmann::json resp;
+            resp["id"] = job_id;
+            resp["backend"] = backend->name();
+            resp["status"] = to_string(info.status);
+            resp["progress"] = info.progress;
+            resp["stage"] = info.stage;
+            if (info.status == JobStatus::Error) {
+                resp["error"] = info.error_message;
             }
+            res.status = 200;
+            res.set_content(resp.dump(), "application/json; charset=utf-8");
+        } catch (const std::exception& e) {
+            res.status = 404;
+            res.set_content(nlohmann::json{{"error", e.what()}}.dump(), "application/json; charset=utf-8");
         }
-
-        res.status = 200;
-        res.set_content(resp.dump(), "application/json; charset=utf-8");
     });
 
-    // 5. GET /api/jobs/:id/result?format=json|tsv|txt
+    // 6. GET /api/jobs/:id/result?format=json|tsv|txt
     svr_->Get(R"(/api/jobs/([^/]+)/result)", [this](const httplib::Request& req, httplib::Response& res) {
         std::string job_id = req.matches[1].str();
-        auto job = job_manager_->get_job(job_id);
-        if (!job) {
+        std::string backend_name;
+        {
+            std::lock_guard<std::mutex> lock(jobs_map_mutex_);
+            auto it = job_to_backend_.find(job_id);
+            if (it != job_to_backend_.end()) {
+                backend_name = it->second;
+            }
+        }
+
+        std::shared_ptr<SearchBackend> backend;
+        if (!backend_name.empty()) {
+            backend = backend_registry_.get(backend_name);
+        }
+
+        if (!backend) {
+            for (const auto& b : backend_registry_.list_all()) {
+                try {
+                    b->poll(job_id);
+                    backend = b;
+                    break;
+                } catch (...) {}
+            }
+        }
+
+        if (!backend) {
             res.status = 404;
             res.set_content(nlohmann::json{{"error", "İş bulunamadı"}}.dump(), "application/json; charset=utf-8");
             return;
         }
 
-        auto status = job->status.load();
-        if (status == JobStatus::Error) {
-            res.status = 500;
-            std::string err;
-            {
-                std::lock_guard<std::mutex> lk(job->job_mutex);
-                err = job->error_message;
+        SearchResult result;
+        try {
+            result = backend->fetch(job_id);
+        } catch (const std::exception& e) {
+            std::string msg = e.what();
+            if (msg.find("tamamlanmadı") != std::string::npos) {
+                res.status = 400;
+            } else if (msg.find("bulunamadı") != std::string::npos) {
+                res.status = 404;
+            } else {
+                res.status = 500;
             }
-            res.set_content(nlohmann::json{{"error", "İş hatayla sonuçlandı: " + err}}.dump(), "application/json; charset=utf-8");
-            return;
-        }
-
-        if (status != JobStatus::Done) {
-            res.status = 400;
-            res.set_content(nlohmann::json{{"error", "İş henüz tamamlanmadı"}}.dump(), "application/json; charset=utf-8");
+            res.set_content(nlohmann::json{{"error", msg}}.dump(), "application/json; charset=utf-8");
             return;
         }
 
@@ -560,30 +710,19 @@ void BlastServer::setup_routes() {
             format = req.get_param_value("format");
         }
 
-        std::vector<QueryResult> results;
-        SearchParams params;
-        std::shared_ptr<const DatabaseIndex> db_idx;
-        {
-            std::lock_guard<std::mutex> lk(job->job_mutex);
-            results = job->results;
-            params = job->params;
-            db_idx = job->db_idx;
-        }
-
         if (format == "tsv" || format == "6") {
-            std::string tsv = format_outfmt6(results);
+            std::string tsv = format_outfmt6(result.results);
             res.status = 200;
             res.set_content(tsv, "text/tab-separated-values; charset=utf-8");
         } else if (format == "txt" || format == "0") {
-            std::string txt = format_outfmt0(results, db_idx->database());
+            std::string txt = format_outfmt0(result);
             res.status = 200;
             res.set_content(txt, "text/plain; charset=utf-8");
         } else {
-            std::string json_str = format_json(results, db_idx->database(), params);
+            std::string json_str = format_json(result);
             res.status = 200;
             res.set_content(json_str, "application/json; charset=utf-8");
         }
-
     });
 }
 
@@ -614,7 +753,6 @@ bool BlastServer::start(bool async) {
             svr_->listen_after_bind();
             running_.store(false);
         });
-        // Give event loop a brief moment to initialize
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
         return true;
     } else {

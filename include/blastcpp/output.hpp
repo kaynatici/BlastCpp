@@ -8,6 +8,8 @@
 
 namespace blastcpp {
 
+struct SearchResult;
+
 /**
  * @brief Output formatting options.
  */
@@ -52,6 +54,11 @@ void write_outfmt6(std::ostream& os, const QueryResult& result);
 void write_outfmt0(std::ostream& os, const QueryResult& result, const Database& db);
 
 /**
+ * @brief Writes outfmt 0 pairwise report using database sequence count and length numbers.
+ */
+void write_outfmt0(std::ostream& os, const QueryResult& result, size_t num_sequences, size_t total_length);
+
+/**
  * @brief Writes JSON representation for web frontend.
  */
 void write_json(std::ostream& os, const QueryResult& result);
@@ -75,6 +82,7 @@ void write_results(
  * @brief Formats results as outfmt 0 pairwise text alignment string.
  */
 [[nodiscard]] std::string format_outfmt0(const std::vector<QueryResult>& results, const Database& db);
+[[nodiscard]] std::string format_outfmt0(const SearchResult& result);
 
 /**
  * @brief Formats results and metadata as JSON string.
@@ -84,6 +92,6 @@ void write_results(
     const Database& db,
     const SearchParams& params = {}
 );
+[[nodiscard]] std::string format_json(const SearchResult& result);
 
 } // namespace blastcpp
-

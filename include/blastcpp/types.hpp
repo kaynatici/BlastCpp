@@ -94,4 +94,25 @@ struct Hsp {
     double evalue{0.0};              ///< Expectation value (E-value)
 };
 
+/**
+ * @brief Job execution lifecycle status.
+ */
+enum class JobStatus : uint8_t {
+    Queued = 0,
+    Running = 1,
+    Done = 2,
+    Error = 3
+};
+
+[[nodiscard]] inline std::string to_string(JobStatus status) {
+    switch (status) {
+        case JobStatus::Queued:  return "queued";
+        case JobStatus::Running: return "running";
+        case JobStatus::Done:    return "done";
+        case JobStatus::Error:   return "error";
+    }
+    return "queued";
+}
+
 } // namespace blastcpp
+

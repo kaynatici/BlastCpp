@@ -44,6 +44,7 @@ void print_search_help() {
               << "  --evalue, -e <val>        Expectation value (E-value) threshold (default: 10.0)\n"
               << "  --max-target-seqs <N>     Maximum number of aligned sequences to keep (default: 100)\n"
               << "  --strand <strand>         Search strand: both, plus, minus (default: both)\n"
+              << "  --word-size, -w, -k <N>   Seed word size k (7..16, default: from db index)\n"
               << "  --dust <yes|no>           Enable/disable DUST low-complexity masking for seeding (default: yes)\n"
               << "  --xdrop <N>               Ungapped X-dropoff threshold (default: 20)\n"
               << "  --bandwidth, -W <N>       Gapped alignment band half-width W (default: 32)\n"
@@ -262,6 +263,22 @@ int handle_search(int argc, char* argv[]) {
                 std::cerr << "Error: invalid integer for xdrop: " << argv[i] << "\n";
                 return 1;
             }
+        } else if (arg == "--word-size" || arg == "-word-size" || arg == "-word_size" || arg == "-w" || arg == "-k") {
+            if (i + 1 >= argc) {
+                std::cerr << "Error: " << arg << " requires an integer word size argument.\n";
+                return 1;
+            }
+            try {
+                int val = std::stoi(argv[++i]);
+                if (val < 7 || val > 16) {
+                    std::cerr << "Error: word size must be between 7 and 16 inclusive (got " << val << ").\n";
+                    return 1;
+                }
+                params.word_size = static_cast<uint32_t>(val);
+            } catch (const std::exception&) {
+                std::cerr << "Error: invalid integer for word size: " << argv[i] << "\n";
+                return 1;
+            }
         } else if (arg == "--bandwidth" || arg == "-bandwidth" || arg == "-W") {
             if (i + 1 >= argc) {
                 std::cerr << "Error: " << arg << " requires an integer band width.\n";
@@ -299,9 +316,18 @@ int handle_search(int argc, char* argv[]) {
         blastcpp::DatabaseIndex db_idx = blastcpp::DatabaseIndex::load(db_path);
         std::vector<blastcpp::SeqRecord> query_records = blastcpp::read_fasta_file(query_path);
 
+        std::shared_ptr<const blastcpp::WordIndex> active_index;
+        if (params.word_size == db_idx.index().k()) {
+            active_index = std::shared_ptr<const blastcpp::WordIndex>(&db_idx.index(), [](const blastcpp::WordIndex*){});
+        } else {
+            auto dynamic_idx = std::make_shared<blastcpp::WordIndex>(params.word_size);
+            dynamic_idx->build(db_idx.database());
+            active_index = dynamic_idx;
+        }
+
         std::vector<blastcpp::QueryResult> results = blastcpp::search_all(
             db_idx.database(),
-            db_idx.index(),
+            *active_index,
             query_records,
             params
         );
