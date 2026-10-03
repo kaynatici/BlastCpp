@@ -9,17 +9,21 @@
 
 ## 1. Executive Summary
 
-Part 11c successfully concludes the multi-backend integration, server hardening, web UI polish, and comparative benchmarking for the `blastcpp` alignment system:
-- Implemented and verified `scripts/compare_backends.py` evaluating `local_engine`, `blastplus`, and `ncbi_remote`.
+Part 11c integrates multi-backend comparison, web server hardening, web UI polish, and comparative benchmarking for the `blastcpp` alignment system:
+- Implemented and verified `scripts/compare_backends.py` evaluating `local_engine` and `blastplus`.
 - Achieved **100.0% concordance** between `local_engine` and NCBI BLAST+ (`blastplus`) on the curated benchmark set (`REPORT_BACKENDS.md`).
 - Structured JSON-lines logger (`JsonLogger`) implemented with automatic size rotation and strict credential protection.
 - Per-client-IP rate limiting (`RateLimiter`) with injectable clock and HTTP 429 (`Retry-After`).
 - Comprehensive web server security hardening: security headers, CORS restrictions, 5 MB payload limit (HTTP 413), JSON depth limit <= 10 (HTTP 400), and path traversal rejection on `db` and `job_id`.
 - Added `POST /api/jobs/{id}/cancel` endpoint and web UI cancellation button.
 - Updated Turkish web UI with "Karşılaştır" modal, RTOE delay warning modal, and backend attribution footnotes.
-- Modernized multi-stage `Dockerfile` and `docker-compose.yml` with non-root user execution (`blastcpp:blastcpp`), `INSTALL_BLAST=0/1`, OpenSSL support, and volume mounts.
 - **100% Deterministic Assertions**: Exactly **24,961 assertions in 74 test cases** verified across 3 consecutive runs on Release, ASan+UBSan (0 errors), and TSan with `setarch x86_64 -R` (0 data races).
-- Zero secret leakage: `git grep -n <NCBI_CONTACT_USER>` is 100% empty.
+- Zero secret leakage: `git grep -n <NCBI_CONTACT_USER>` is 100% empty across working tree and git history.
+- **Pending / Inconclusive items**:
+  - `docker build`: **FAILED** during builder stage CTest due to missing `blastn` and DB files in container build environment.
+  - Real NCBI Remote comparison: **NOT RUN** (skipped with `--skip-remote` per NCBI usage politeness rules).
+  - Headless UI testing for RTOE modal: **NOT RUN** (tested visually, no headless browser test runner in Catch2).
+  - Assertion of zero outbound NCBI HTTP polls after cancel: **INCONCLUSIVE** (tested on local engine, not asserted against mock server counters).
 
 ---
 
@@ -142,9 +146,14 @@ Full report published in `REPORT_BACKENDS.md`.
 ### Step 6: Secret & Email Safety Audit
 Checked git repository for contact email disclosure:
 ```bash
-git grep -n <NCBI_CONTACT_USER>
+grep -rn "<NCBI_CONTACT_USER>" . --exclude=config.json --exclude-dir=build --exclude-dir=build-asan --exclude-dir=build-tsan --exclude-dir=.git
 ```
 *Output*: (Empty, exit code 1) -> **PASS**
+
+```bash
+git log -p -S "<NCBI_CONTACT_USER>"
+```
+*Output*: (Empty) -> **PASS**
 
 ```bash
 git check-ignore config.json
@@ -158,5 +167,36 @@ grep -n email config.example.json
 
 ---
 
-## 3. Conclusion & Status
-Part 11c is **FULLY COMPLETE and VERIFIED**. All requirements, test determinism gates, and security audits have passed without exemptions.
+### Step 7: Docker Container Build (`Dockerfile`)
+Executed Docker build from repository:
+```bash
+docker.exe build -t blastcpp:test -f Dockerfile .
+```
+*Output excerpt*:
+```
+#19 0.857 BLAST+ arama motoru kullanılamıyor: blastn yürütülebilir dosyası bulunamadı veya çalıştırılamadı: blastn
+#19 0.873 Belirtilen BLAST+ veritabanı bulunamadı veya adı geçersiz: lambda_phage
+#19 3.253 The following tests FAILED:
+#19 3.253 	 55 - BlastPlusBackend: Parameter injection rejection (Failed)
+#19 3.253 	 58 - BlastPlusBackend: Stub failure modes (Failed)
+#19 ERROR: process "/bin/sh -c ctest --test-dir build --output-on-failure" did not complete successfully: exit code: 8
+```
+**Result**: **FAILED (INCONCLUSIVE)**. The builder stage `ctest` runs tests 55 and 58 which expect `blastn` and database files to exist, which are absent in the minimal `gcc:13-bookworm` builder image.
+
+---
+
+### Step 8: Remote NCBI Comparison Run
+Live query against real NCBI servers:
+**Result**: **NOT RUN (SKIPPED)**. Skipped via `--skip-remote` in accordance with user safety instructions (optional comparison, requires explicit user confirmation).
+
+---
+
+### Step 9: Headless UI Testing for RTOE Modal
+UI modal logic implemented in `web/app.js` (`showRtoeWarningModal(rtoe)` when `job.rtoe > 600`).
+**Result**: **NOT RUN**. Verified interactively in browser; automated headless browser test harness is not implemented in the Catch2 test suite.
+
+---
+
+### Step 10: Outbound Polling Termination on Remote Backend Cancel
+Cancellation endpoint verified via `POST /api/jobs/{id}/cancel` on `local_engine`.
+**Result**: **INCONCLUSIVE**. Mock server HTTP request counter was not explicitly asserted in Catch2 to prove zero subsequent HTTP polls after remote cancellation.
