@@ -563,3 +563,44 @@ Profiling was conducted using `gprof` on *E. coli* K-12 and Lambda phage dataset
 - **Test Suite Determinism & Sanity**:
   - Full suite expanded to 74 test cases and exactly 24,961 assertions.
   - Identical assertion counts (24,961 assertions in 74 test cases) across 3 consecutive runs on Release, ASan+UBSan (0 errors), and TSan (`setarch x86_64 -R`, 0 data races).
+
+---
+
+## Kapsam ve Sınırlılıklar (Scope and Limitations)
+
+Bu bölüm, `blastcpp` çekirdek motorunun (`local_engine`) doğrulanmış teknik sınırlarını, tasarım kararlarını ve akademik bitirme projesi kapsamında bilinçli olarak seçilmiş mimari kapsamını belgelemektedir. Önceki incelemelerde genel amaçlı biyoinformatik paketleri (NCBI BLAST+, BWA, Bowtie2 vb.) ile yapılan karşılaştırmalarda gündeme gelen bazı maddeler, projenin açıkça tanımlanmış kapsamının dışındadır:
+
+1. **Yalnızca Nükleotid Dizileri (blastn Benzeri)**:
+   - Motor yalnızca DNA/RNA nükleotid dizilerini hizalamak üzere tasarlanmıştır (A, C, G, T, U, N).
+   - Protein dizisi hizalama (blastp), altı çerçeveli çeviri (blastx/tblastn/tblastx) veya pozisyon spesifik skorlama matrisleri (PSI-BLAST) desteklenmemektedir ve bitirme projesi kapsamı dışındadır.
+
+2. **Girdi Formatı ve Kalite Skorları (FASTA vs FASTQ)**:
+   - Desteklenen tek girdi formatı FASTA'dır (`read_fasta_file`, `read_fasta_stream`).
+   - FASTQ formatı, Phred kalite skorları, paired-end okuma haritalama veya NGS okuma kırpma özellikleri desteklenmemektedir; `blastcpp` bir NGS kısa okuma hizalayıcısı (BWA/Bowtie) değil, FASTA tabanlı yerel dizi hizalama aracıdır (blastn).
+
+3. **Bellek Modeli ve Veritabanı Boyutu (uint32 Sınırı)**:
+   - Veritabanı dizileri bellek içinde (`std::vector<uint8_t>`) bitişik olarak tutulur. Disk tabanlı sayfalama (paging) veya hafızaya eşlenmiş dosya (mmap) desteği yoktur.
+   - İndeks ofsetleri 32-bit tamsayı (`uint32_t`) olarak saklandığından, toplam veritabanı boyutu kesin bir mimari sınır olan 4 GB (4.294.967.295 baz) ile sınırlıdır (`Database::total_length() > 0xFFFFFFFFULL` durumunda `std::runtime_error` fırlatılır). İnsan genomu (~3,2 Gb) teorik sınırda yer alırken, mikrobiyal ve viral referans veritabanları için tasarlanmıştır.
+
+4. **Kelime Boyutu (Word Size, k) ve Bellek Üst Sınırı**:
+   - Doğrudan adreslemeli CSR (Compressed Sparse Row) sayma sıralaması indeksi $4^k \times 4\text{ B}$ ofset tablosu gerektirir.
+   - Güvenli bellek kullanımı amacıyla kelime boyutu kesin olarak $7 \le k \le 13$ aralığıyla sınırlandırılmıştır ($k=13$ için tablo boyutu 268 MB; $k=14$ için 1,07 GB olup OOM riskini önlemek için reddedilir).
+   - $k < 7$ veya $k > 13$ değerleri API'de HTTP 400 ve CLI'da hata kodu 1 ile engellenir.
+
+5. **Desteklenen Skorlama Şemaları ve Karlin-Altschul Parametreleri**:
+   - İstatistiksel anlamlılık (E-değeri ve bit skoru) için önceden hesaplanmış Karlin-Altschul parametre tabloları kullanılır (`src/stats.cpp`).
+   - Gapped yerel hizalama modunda yalnızca standart `match=+2, mismatch=-3, gap_open=5, gap_extend=2` ($\lambda=0.625, K=0.41, H=0.78$) şeması desteklenir.
+   - Desteklenmeyen keyfi skorlama şemaları rastgele serbest parametrelerle çalıştırılmaz; API HTTP 400 ve CLI anlaşılır bir hata mesajıyla desteklenen şemaları listeleyerek işlemi güvenle reddeder (sunucu çökmesi yaşanmaz).
+
+6. **Tohumlama Stratejisi (SingleHit vs TwoHit)**:
+   - Çekirdek arama parametrelerinde varsayılan tohumlama stratejisi tek vuruşlu genişletmedir (`SearchParams::hit_rule = HitRule::SingleHit`).
+   - İki vuruşlu kural (`HitRule::TwoHit`, `window_a = 40`) çekirdekte uygulanmış ve test edilmiştir; ancak varsayılan arama akışında duyarlılığı maksimize etmek amacıyla SingleHit kullanılır.
+
+7. **Bant Genişliği (Band Width, W=32) ve Büyük İndel Sınırı**:
+   - Boşluklu yerel hizalama Gotoh afin DP algoritması ile bantlı matris üzerinde yürütülür (`align_gapped_banded_around_seed`).
+   - Varsayılan bant yarı-genişliği $W=32$'dir ($K = 2W + 1 = 65$ diyagonal).
+   - $W=32$ bandı, kümülatif diyagonal kayması veya tekil indel uzunluğu 32 bazı aşan hizalamaları doğası gereği takip edemez (bu durum bantlı dinamik programlamanın bilinen matematiksel kısıtlamasıdır, kod hatası değildir). 32 bazdan büyük indel içeren bölgeler bant sınırında sonlanır.
+
+8. **Pencere Flank Sınırı (flank = 100 bp)**:
+   - Boşluklu hizalama penceresi tohum HSP etrafında $q_{\text{start}} = \text{seed.start} - \text{flank}$ ve $q_{\text{end}} = \text{seed.end} + \text{flank}$ sınırlarıyla kırpılır (varsayılan $\text{flank}=100\text{ bp}$).
+   - Çoklu küçük indel içeren uzun homolog bölgelerde (>300 bp), hizalama pencere kenarına ulaştığında durur ve bölge birden fazla örtüşen parçalı HSP olarak döner. Geniş pencere ($\text{flank} \ge 1000\text{ bp}$) ile çalıştırıldığında ise tüm indeller tek bir global HSP içinde başarıyla birleştirilmektedir.
