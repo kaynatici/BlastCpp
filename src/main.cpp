@@ -81,8 +81,8 @@ int handle_makedb(int argc, char* argv[]) {
             }
             try {
                 int val = std::stoi(argv[++i]);
-                if (val < 7 || val > 16) {
-                    std::cerr << "Error: word size must be between 7 and 16 inclusive (got " << val << ").\n";
+                if (val < 7 || val > 13) {
+                    std::cerr << "Error: word size must be between 7 and 13 inclusive (got " << val << ").\n";
                     return 1;
                 }
                 word_size = static_cast<uint32_t>(val);
@@ -270,8 +270,8 @@ int handle_search(int argc, char* argv[]) {
             }
             try {
                 int val = std::stoi(argv[++i]);
-                if (val < 7 || val > 16) {
-                    std::cerr << "Error: word size must be between 7 and 16 inclusive (got " << val << ").\n";
+                if (val < 7 || val > 13) {
+                    std::cerr << "Error: word size must be between 7 and 13 inclusive (got " << val << ").\n";
                     return 1;
                 }
                 params.word_size = static_cast<uint32_t>(val);

@@ -644,9 +644,9 @@ void BlastServer::setup_routes() {
 
         if (req_json.contains("word_size")) {
             int k = req_json["word_size"].get<int>();
-            if (backend_name == "local_engine" && (k < 7 || k > 16)) {
+            if (backend_name == "local_engine" && (k < 7 || k > 13)) {
                 res.status = 400;
-                res.set_content(nlohmann::json{{"error", "Geçersiz kelime boyutu (word size 7 ile 16 arasında olmalıdır)"}}.dump(), "application/json; charset=utf-8");
+                res.set_content(nlohmann::json{{"error", "Geçersiz kelime boyutu (word size 7 ile 13 arasında olmalıdır)"}}.dump(), "application/json; charset=utf-8");
                 return;
             }
             if (k < 4 || k > 64) {

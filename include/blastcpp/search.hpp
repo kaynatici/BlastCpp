@@ -59,8 +59,8 @@ struct SearchParams {
      * @brief Validates all configuration parameters and throws descriptive error on invalid inputs.
      */
     void validate() const {
-        if (word_size < 7 || word_size > 16) {
-            throw std::invalid_argument("Word size must be between 7 and 16 inclusive for direct addressing (got: " + std::to_string(word_size) + ")");
+        if (word_size < 7 || word_size > 13) {
+            throw std::invalid_argument("Word size must be between 7 and 13 inclusive for direct addressing (got: " + std::to_string(word_size) + ")");
         }
         scoring.validate();
         if (evalue_threshold <= 0.0) {

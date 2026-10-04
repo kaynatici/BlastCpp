@@ -168,9 +168,10 @@ private:
  * @brief High-performance direct-addressed CSR (Compressed Sparse Row / counting-sort)
  * k-mer index for fast seed lookup across database sequences.
  *
- * Direct addressing is supported for word sizes 7 <= k <= 16:
+ * Direct addressing is supported for word sizes 7 <= k <= 13:
  * - k < 7: produces excessive spurious seed matches, unsuited for blastn indexing.
- * - k > 16: requires > 4^16 (4.29 billion) table entries exceeding memory feasibility.
+ * - k > 13: requires >= 4^14 (268M..4.29B) table entries exceeding safe memory feasibility
+ *           (4^13 = 67.1M entries, ~268 MB; 4^14 = 268.4M entries, ~1.07 GB table alone).
  *
  * The index uses an offsets array of size 4^k + 1 and a contiguous positions array of
  * global 32-bit offsets (for databases < 4 GB).
@@ -178,15 +179,15 @@ private:
 class WordIndex {
 public:
     static constexpr uint32_t MIN_K = 7;
-    static constexpr uint32_t MAX_K = 16;
+    static constexpr uint32_t MAX_K = 13;
 
     /**
      * @brief Constructs an empty WordIndex.
      *
-     * @param k Word size (7 <= k <= 16, default 11).
+     * @param k Word size (7 <= k <= 13, default 11).
      * @param max_occ Max-occurrence cap (0 = disabled). K-mers appearing more than
      *                max_occ times are excluded from the index.
-     * @throws std::invalid_argument if k is outside [7, 16].
+     * @throws std::invalid_argument if k is outside [7, 13].
      */
     explicit WordIndex(uint32_t k = 11, uint32_t max_occ = 0);
 

@@ -264,9 +264,30 @@ TEST_CASE("Server: Input validation returns HTTP 400 with Turkish messages", "[s
         CHECK(err.find("Sorgu dizisi çok uzun") != std::string::npos);
     }
 
-    // Case 7: Invalid word size
+    // Case 7a: Invalid word size - rejected first value above upper bound (k=14)
     {
-        json body = {{"query", "ACGTACGTACGT"}, {"db", "valid_db"}, {"word_size", 20}};
+        json body = {{"query", "ACGTACGTACGT"}, {"db", "valid_db"}, {"word_size", 14}};
+        auto res = cli.Post("/api/blast", body.dump(), "application/json");
+        REQUIRE(res != nullptr);
+        CHECK(res->status == 400);
+        auto j = json::parse(res->body);
+        std::string err = j["error"];
+        CHECK(err.find("Geçersiz kelime boyutu") != std::string::npos);
+    }
+
+    // Case 7b: Valid word size - highest accepted value (k=13)
+    {
+        json body = {{"query", "ACGTACGTACGT"}, {"db", "valid_db"}, {"word_size", 13}};
+        auto res = cli.Post("/api/blast", body.dump(), "application/json");
+        REQUIRE(res != nullptr);
+        CHECK(res->status == 200);
+        auto j = json::parse(res->body);
+        CHECK(j.contains("job_id"));
+    }
+
+    // Case 7c: Invalid word size - rejected value below lower bound (k=6)
+    {
+        json body = {{"query", "ACGTACGTACGT"}, {"db", "valid_db"}, {"word_size", 6}};
         auto res = cli.Post("/api/blast", body.dump(), "application/json");
         REQUIRE(res != nullptr);
         CHECK(res->status == 400);

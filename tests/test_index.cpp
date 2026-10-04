@@ -194,12 +194,13 @@ TEST_CASE("WordIndex: max-occurrence cap filtering", "[index][wordindex]") {
     }
 }
 
-TEST_CASE("WordIndex: word size range constraints (7..16)", "[index][wordindex]") {
+TEST_CASE("WordIndex: word size range constraints (7..13)", "[index][wordindex]") {
     CHECK_THROWS_AS(WordIndex(6), std::invalid_argument);
+    CHECK_THROWS_AS(WordIndex(14), std::invalid_argument);
     CHECK_THROWS_AS(WordIndex(17), std::invalid_argument);
     CHECK_NOTHROW(WordIndex(7));
     CHECK_NOTHROW(WordIndex(11));
-    CHECK_NOTHROW(WordIndex(16));
+    CHECK_NOTHROW(WordIndex(13));
 }
 
 TEST_CASE("Serialization: Database round trip", "[index][serialization]") {
