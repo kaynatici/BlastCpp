@@ -10,7 +10,7 @@ This report validates the accuracy, statistical scoring concordance, coordinate 
 | **Mean Coordinate Overlap** | - | - | **89.40%** |
 | **Mean % Identity Diff** | - | - | **0.815%** (max: 14.12%) |
 | **Mean Bit Score Ratio** | - | - | **0.9828** ($\pm$0.02) |
-| **Execution Wall Time** | 200.5 ms | 28.2 ms | 0.14x speedup ratio |
+| **Execution Wall Time** | 37.5 ms | 29.3 ms | 0.78x speedup ratio |
 
 ## 2. Test Configuration & Parameters
 

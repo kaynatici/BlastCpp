@@ -311,6 +311,10 @@ AGCTTTTCATTCTGACTGCAACGGGCAATATGTCTCTGTGTGGATTAAAAAAAGAGTGTCTGATAGCAGCTTCTGAACTG
         })
         .then((data) => {
             if (data.job_id) {
+                try {
+                    sessionStorage.setItem('blast_query_' + data.job_id, queryText);
+                    sessionStorage.setItem('blast_last_query', queryText);
+                } catch (e) {}
                 window.location.href = `results.html?job=${encodeURIComponent(data.job_id)}`;
             } else {
                 throw new Error('Sunucudan geçerli bir iş kimliği alınamadı.');
@@ -555,7 +559,11 @@ function renderSummary(data) {
     }
 
     // Setup Karşılaştır button
-    setupCompareModal(data);
+    try {
+        setupCompareModal(data);
+    } catch (e) {
+        console.warn('setupCompareModal error:', e);
+    }
 }
 
 // ----------------------------------------------------
@@ -895,4 +903,280 @@ function escapeHtml(str) {
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#039;');
+}
+
+
+// ----------------------------------------------------
+// 5. Compare Backends (Karşılaştır) Feature
+// ----------------------------------------------------
+
+function setupCompareModal(currentData) {
+    const btnCompare = document.getElementById('btn-compare');
+    const modal = document.getElementById('compare-modal');
+    const btnClose = document.getElementById('btn-close-compare');
+    const btnCancelModal = document.getElementById('btn-cancel-compare-modal');
+    const backendSelect = document.getElementById('compare-backend-select');
+    const ncbiWarn = document.getElementById('compare-ncbi-warning');
+    const btnStartCompare = document.getElementById('btn-start-compare');
+    const selectStep = document.getElementById('compare-select-step');
+    const runningStep = document.getElementById('compare-running-step');
+    const resultsStep = document.getElementById('compare-results-step');
+
+    if (!btnCompare || !modal) return;
+
+    btnCompare.onclick = () => {
+        selectStep.style.display = 'block';
+        runningStep.style.display = 'none';
+        resultsStep.style.display = 'none';
+        modal.style.display = 'block';
+
+        // Fetch backends
+        fetch('/api/backends')
+            .then(res => res.json())
+            .then(backends => {
+                backendSelect.innerHTML = '';
+                const currentBackend = currentData.backend || 'local_engine';
+                let hasOption = false;
+
+                backends.forEach(b => {
+                    if (b.name !== currentBackend && b.available) {
+                        const opt = document.createElement('option');
+                        opt.value = b.name;
+                        opt.textContent = `${b.display_name} (${b.name})`;
+                        backendSelect.appendChild(opt);
+                        hasOption = true;
+                    }
+                });
+
+                if (!hasOption) {
+                    const opt = document.createElement('option');
+                    opt.value = '';
+                    opt.textContent = 'Karşılaştırılabilecek başka aktif motor bulunamadı.';
+                    backendSelect.appendChild(opt);
+                    btnStartCompare.disabled = true;
+                } else {
+                    btnStartCompare.disabled = false;
+                }
+
+                updateNcbiWarning();
+            })
+            .catch(() => {
+                backendSelect.innerHTML = '<option value="">Motor listesi alınamadı</option>';
+                btnStartCompare.disabled = true;
+            });
+    };
+
+    function closeModal() {
+        modal.style.display = 'none';
+    }
+
+    if (btnClose) btnClose.onclick = closeModal;
+    if (btnCancelModal) btnCancelModal.onclick = closeModal;
+
+    function updateNcbiWarning() {
+        if (backendSelect && backendSelect.value === 'ncbi_remote') {
+            if (ncbiWarn) ncbiWarn.style.display = 'block';
+        } else {
+            if (ncbiWarn) ncbiWarn.style.display = 'none';
+        }
+    }
+
+    if (backendSelect) {
+        backendSelect.onchange = updateNcbiWarning;
+    }
+
+    if (btnStartCompare) {
+        btnStartCompare.onclick = () => {
+            const targetBackend = backendSelect.value;
+            if (!targetBackend) return;
+
+            selectStep.style.display = 'none';
+            runningStep.style.display = 'block';
+
+            const queryObj = currentData.queries && currentData.queries.length > 0 ? currentData.queries[0] : null;
+            if (!queryObj) {
+                alert('Sorgu verisi bulunamadı.');
+                closeModal();
+                return;
+            }
+
+            // Retrieve query sequence from sessionStorage if available
+            const urlParams = new URLSearchParams(window.location.search);
+            const currentJobId = urlParams.get('job');
+            let savedQuery = '';
+            try {
+                savedQuery = (currentJobId && sessionStorage.getItem('blast_query_' + currentJobId)) ||
+                             sessionStorage.getItem('blast_last_query') || '';
+            } catch (e) {}
+            if (!savedQuery && queryObj && queryObj.query_sequence) {
+                savedQuery = queryObj.query_sequence;
+            }
+
+            if (!savedQuery) {
+                savedQuery = prompt('Karşılaştırma için lütfen sorgu dizinizi (FASTA veya nükleotid dizisi) giriniz:');
+                if (!savedQuery || !savedQuery.trim()) {
+                    runningStep.style.display = 'none';
+                    selectStep.style.display = 'block';
+                    return;
+                }
+            }
+
+            // Prepare POST /api/blast payload
+            const payload = {
+                query: savedQuery.trim().startsWith('>') ? savedQuery.trim() : `>${queryObj.query_id}\n${savedQuery.trim()}`,
+                db: currentData.database ? currentData.database.name : 'lambda_phage',
+                backend: targetBackend
+            };
+            if (currentData.params) {
+                if (currentData.params.word_size) payload.word_size = currentData.params.word_size;
+                if (currentData.params.evalue_threshold) payload.evalue = currentData.params.evalue_threshold;
+                if (currentData.params.max_target_seqs) payload.max_target_seqs = currentData.params.max_target_seqs;
+            }
+
+            fetch('/api/blast', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            })
+            .then(res => res.json())
+            .then(submitRes => {
+                if (submitRes.error) throw new Error(submitRes.error);
+                pollCompareJob(submitRes.job_id, currentData, targetBackend);
+            })
+            .catch(err => {
+                runningStep.style.display = 'none';
+                selectStep.style.display = 'block';
+                alert('Karşılaştırma başlatılamadı: ' + err.message);
+            });
+        };
+    }
+}
+
+function pollCompareJob(jobId, baseData, targetBackend) {
+    const runningStep = document.getElementById('compare-running-step');
+    const resultsStep = document.getElementById('compare-results-step');
+    const progressBar = document.getElementById('compare-progress-bar');
+    const stageText = document.getElementById('compare-stage-text');
+
+    let pollInterval = setInterval(() => {
+        fetch(`/api/jobs/${encodeURIComponent(jobId)}`)
+            .then(res => res.json())
+            .then(job => {
+                if (progressBar) progressBar.style.width = `${job.progress || 0}%`;
+                if (stageText) stageText.textContent = `Aşama: ${getStageTurkish(job.stage)} (%${job.progress || 0})`;
+
+                if (job.status === 'done') {
+                    clearInterval(pollInterval);
+                    fetch(`/api/jobs/${encodeURIComponent(jobId)}/result?format=json`)
+                        .then(r => r.json())
+                        .then(newData => {
+                            runningStep.style.display = 'none';
+                            resultsStep.style.display = 'block';
+                            renderComparisonResults(baseData, newData, targetBackend);
+                        });
+                } else if (job.status === 'error') {
+                    clearInterval(pollInterval);
+                    runningStep.style.display = 'none';
+                    alert('Karşılaştırma hatası: ' + (job.error || 'Bilinmeyen hata'));
+                }
+            })
+            .catch(err => {
+                clearInterval(pollInterval);
+                runningStep.style.display = 'none';
+                alert('Bağlantı hatası: ' + err.message);
+            });
+    }, 1000);
+}
+
+function renderComparisonResults(dataA, dataB, backendBName) {
+    const metricsContainer = document.getElementById('compare-summary-metrics');
+    const tbody = document.getElementById('compare-tbody');
+    const thA = document.getElementById('th-backend-a');
+    const thB = document.getElementById('th-backend-b');
+
+    const nameA = dataA.backend || 'local_engine';
+    if (thA) thA.textContent = `${nameA} (Mevcut)`;
+    if (thB) thB.textContent = `${backendBName} (Karşılaştırılan)`;
+
+    const hitsA = (dataA.queries && dataA.queries[0] && dataA.queries[0].hits) ? dataA.queries[0].hits : [];
+    const hitsB = (dataB.queries && dataB.queries[0] && dataB.queries[0].hits) ? dataB.queries[0].hits : [];
+
+    const mapA = new Map();
+    hitsA.forEach(h => mapA.set(h.subject_id, h));
+
+    const mapB = new Map();
+    hitsB.forEach(h => mapB.set(h.subject_id, h));
+
+    const allSubjectIds = new Set([...mapA.keys(), ...mapB.keys()]);
+    let mutualCount = 0;
+    let onlyACount = 0;
+    let onlyBCount = 0;
+    let totalScoreRatio = 0;
+    let totalIdentDiff = 0;
+
+    tbody.innerHTML = '';
+
+    allSubjectIds.forEach(subId => {
+        const hA = mapA.get(subId);
+        const hB = mapB.get(subId);
+
+        const tr = document.createElement('tr');
+        let statusBadge = '';
+        let scoreRatioStr = '-';
+        let identDiffStr = '-';
+
+        if (hA && hB) {
+            mutualCount++;
+            statusBadge = '<span class="badge badge-success">Ortak Eşleşme</span>';
+            const ratio = (hB.best_bit_score > 0) ? (hA.best_bit_score / hB.best_bit_score) : 1.0;
+            totalScoreRatio += ratio;
+            scoreRatioStr = ratio.toFixed(3);
+            const idDiff = Math.abs(hA.percent_identity - hB.percent_identity);
+            totalIdentDiff += idDiff;
+            identDiffStr = idDiff.toFixed(2) + '%';
+        } else if (hA) {
+            onlyACount++;
+            statusBadge = `<span class="badge badge-primary">Yalnızca ${nameA}</span>`;
+        } else {
+            onlyBCount++;
+            statusBadge = `<span class="badge badge-warning">Yalnızca ${backendBName}</span>`;
+        }
+
+        const scoreA = hA ? `${hA.best_bit_score.toFixed(1)} bit (E: ${formatEvalue(hA.lowest_evalue)})` : '-';
+        const scoreB = hB ? `${hB.best_bit_score.toFixed(1)} bit (E: ${formatEvalue(hB.lowest_evalue)})` : '-';
+
+        tr.innerHTML = `
+            <td style="font-weight: 600; font-family: monospace;">${subId}</td>
+            <td>${scoreA}</td>
+            <td>${scoreB}</td>
+            <td>${statusBadge}</td>
+            <td>${identDiffStr}</td>
+            <td>${scoreRatioStr}</td>
+        `;
+        tbody.appendChild(tr);
+    });
+
+    const unionCount = allSubjectIds.size;
+    const jaccard = unionCount > 0 ? (mutualCount / unionCount) : 1.0;
+    const avgScoreRatio = mutualCount > 0 ? (totalScoreRatio / mutualCount).toFixed(3) : '-';
+    const avgIdentDiff = mutualCount > 0 ? (totalIdentDiff / mutualCount).toFixed(2) + '%' : '-';
+
+    metricsContainer.innerHTML = `
+        <div class="card" style="padding: 0.75rem;">
+            <div style="font-size: 0.75rem; color: var(--text-muted);">Jaccard Benzerliği</div>
+            <div style="font-size: 1.25rem; font-weight: 700; color: #16a34a;">${(jaccard * 100).toFixed(1)}%</div>
+        </div>
+        <div class="card" style="padding: 0.75rem;">
+            <div style="font-size: 0.75rem; color: var(--text-muted);">Ortak Eşleşme</div>
+            <div style="font-size: 1.25rem; font-weight: 700; color: #2563eb;">${mutualCount} / ${unionCount}</div>
+        </div>
+        <div class="card" style="padding: 0.75rem;">
+            <div style="font-size: 0.75rem; color: var(--text-muted);">Ortalama Skor Oranı</div>
+            <div style="font-size: 1.25rem; font-weight: 700;">${avgScoreRatio}</div>
+        </div>
+        <div class="card" style="padding: 0.75rem;">
+            <div style="font-size: 0.75rem; color: var(--text-muted);">Ortalama % Kimlik Farkı</div>
+            <div style="font-size: 1.25rem; font-weight: 700;">${avgIdentDiff}</div>
+        </div>
+    `;
 }
