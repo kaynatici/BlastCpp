@@ -318,7 +318,41 @@ TEST_CASE("Server: Input validation returns HTTP 400 with Turkish messages", "[s
         CHECK(err.find("Geçersiz iplikçik seçeneği") != std::string::npos);
     }
 
-    // Case 10: Non-existent job query returns 404
+    // Case 10: Unsupported scoring scheme returns 400 with list of supported schemes
+    {
+        json body = {
+            {"query", "ACGTACGTACGT"},
+            {"db", "valid_db"},
+            {"scoring", {{"match", 5}, {"mismatch", -4}, {"gap_open", 10}, {"gap_extend", 3}}}
+        };
+        auto res = cli.Post("/api/blast", body.dump(), "application/json");
+        REQUIRE(res != nullptr);
+        CHECK(res->status == 400);
+        auto j = json::parse(res->body);
+        std::string err = j["error"];
+        CHECK(err.find("Unsupported scoring scheme") != std::string::npos);
+        CHECK(err.find("Supported schemes are:") != std::string::npos);
+        CHECK(err.find("Gapped: match=+2, mismatch=-3") != std::string::npos);
+    }
+
+    // Case 11: Top-level unsupported scoring parameters return 400 with list of supported schemes
+    {
+        json body = {
+            {"query", "ACGTACGTACGT"},
+            {"db", "valid_db"},
+            {"match", 1},
+            {"mismatch", -2}
+        };
+        auto res = cli.Post("/api/blast", body.dump(), "application/json");
+        REQUIRE(res != nullptr);
+        CHECK(res->status == 400);
+        auto j = json::parse(res->body);
+        std::string err = j["error"];
+        CHECK(err.find("Unsupported scoring scheme") != std::string::npos);
+        CHECK(err.find("Supported schemes are:") != std::string::npos);
+    }
+
+    // Case 12: Non-existent job query returns 404
     {
         auto res = cli.Get("/api/jobs/nonexistent-uuid-12345");
         REQUIRE(res != nullptr);

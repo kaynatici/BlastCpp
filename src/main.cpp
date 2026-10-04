@@ -29,7 +29,7 @@ void print_makedb_help() {
               << "Options:\n"
               << "  --in, -i <path>         Input FASTA sequence file (required)\n"
               << "  --out, -o <prefix>      Output database prefix / path (required)\n"
-              << "  --word-size, -w, -k <N> Word size k for seed indexing (7..16, default: 11)\n"
+              << "  --word-size, -w, -k <N> Word size k for seed indexing (7..13, default: 11)\n"
               << "  --max-occ <N>           Max occurrence cap; drop k-mers with count > N (default: 0 = disabled)\n"
               << "  --help, -h              Show this help message\n";
 }
@@ -44,10 +44,14 @@ void print_search_help() {
               << "  --evalue, -e <val>        Expectation value (E-value) threshold (default: 10.0)\n"
               << "  --max-target-seqs <N>     Maximum number of aligned sequences to keep (default: 100)\n"
               << "  --strand <strand>         Search strand: both, plus, minus (default: both)\n"
-              << "  --word-size, -w, -k <N>   Seed word size k (7..16, default: from db index)\n"
+              << "  --word-size, -w, -k <N>   Seed word size k (7..13, default: from db index)\n"
               << "  --dust <yes|no>           Enable/disable DUST low-complexity masking for seeding (default: yes)\n"
               << "  --xdrop <N>               Ungapped X-dropoff threshold (default: 20)\n"
               << "  --bandwidth, -W <N>       Gapped alignment band half-width W (default: 32)\n"
+              << "  --reward, --match <N>     Match reward (default: 2)\n"
+              << "  --penalty, --mismatch <N> Mismatch penalty (default: -3)\n"
+              << "  --gapopen, --gap-open <N> Gap open penalty (default: 5)\n"
+              << "  --gapextend, --gap-extend <N> Gap extension penalty (default: 2)\n"
               << "  --help, -h                Show this help message\n";
 }
 
@@ -288,6 +292,51 @@ int handle_search(int argc, char* argv[]) {
                 params.band_width = std::stoi(argv[++i]);
             } catch (const std::exception&) {
                 std::cerr << "Error: invalid integer for bandwidth: " << argv[i] << "\n";
+                return 1;
+            }
+        } else if (arg == "--reward" || arg == "-reward" || arg == "--match") {
+            if (i + 1 >= argc) {
+                std::cerr << "Error: " << arg << " requires an integer match reward.\n";
+                return 1;
+            }
+            try {
+                params.scoring.match = std::stoi(argv[++i]);
+            } catch (const std::exception&) {
+                std::cerr << "Error: invalid integer for match reward: " << argv[i] << "\n";
+                return 1;
+            }
+        } else if (arg == "--penalty" || arg == "-penalty" || arg == "--mismatch") {
+            if (i + 1 >= argc) {
+                std::cerr << "Error: " << arg << " requires an integer mismatch penalty.\n";
+                return 1;
+            }
+            try {
+                int p = std::stoi(argv[++i]);
+                params.scoring.mismatch = (p > 0) ? -p : p;
+            } catch (const std::exception&) {
+                std::cerr << "Error: invalid integer for mismatch penalty: " << argv[i] << "\n";
+                return 1;
+            }
+        } else if (arg == "--gapopen" || arg == "-gapopen" || arg == "--gap-open") {
+            if (i + 1 >= argc) {
+                std::cerr << "Error: " << arg << " requires an integer gap open penalty.\n";
+                return 1;
+            }
+            try {
+                params.scoring.gap_open = std::stoi(argv[++i]);
+            } catch (const std::exception&) {
+                std::cerr << "Error: invalid integer for gap open penalty: " << argv[i] << "\n";
+                return 1;
+            }
+        } else if (arg == "--gapextend" || arg == "-gapextend" || arg == "--gap-extend") {
+            if (i + 1 >= argc) {
+                std::cerr << "Error: " << arg << " requires an integer gap extension penalty.\n";
+                return 1;
+            }
+            try {
+                params.scoring.gap_extend = std::stoi(argv[++i]);
+            } catch (const std::exception&) {
+                std::cerr << "Error: invalid integer for gap extension penalty: " << argv[i] << "\n";
                 return 1;
             }
         } else {

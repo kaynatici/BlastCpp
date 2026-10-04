@@ -161,6 +161,12 @@ TEST_CASE("BlastPlusBackend: Parameter validation constraints", "[backend][blast
         params.scoring.mismatch = 1;
         CHECK_THROWS_AS(BlastPlusBackend::validate_parameters(params, "blastn"), std::invalid_argument);
     }
+
+    SECTION("SearchParams::validate rejects unsupported Karlin scoring scheme") {
+        SearchParams p;
+        p.scoring = ScoringScheme(5, -4, 10, 3);
+        CHECK_THROWS_AS(p.validate(), std::invalid_argument);
+    }
 }
 
 namespace {

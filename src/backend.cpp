@@ -630,6 +630,7 @@ JobHandle LocalEngineBackend::submit(
     std::vector<SeqRecord> query_records,
     SearchParams params
 ) {
+    params.validate();
     auto db_idx = registry_->get(db_name);
     if (!db_idx) {
         throw std::invalid_argument("Belirtilen veritabanı bulunamadı: " + db_name);

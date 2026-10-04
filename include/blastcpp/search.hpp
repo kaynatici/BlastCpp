@@ -63,6 +63,7 @@ struct SearchParams {
             throw std::invalid_argument("Word size must be between 7 and 13 inclusive for direct addressing (got: " + std::to_string(word_size) + ")");
         }
         scoring.validate();
+        (void)get_karlin_params(scoring, AlignmentType::Gapped);
         if (evalue_threshold <= 0.0) {
             throw std::invalid_argument("E-value threshold must be strictly positive (got: " + std::to_string(evalue_threshold) + ")");
         }

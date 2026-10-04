@@ -722,6 +722,48 @@ void BlastServer::setup_routes() {
             params.flank = fl;
         }
 
+        if (req_json.contains("scoring") && req_json["scoring"].is_object()) {
+            const auto& sc = req_json["scoring"];
+            if (sc.contains("match")) params.scoring.match = sc["match"].get<int32_t>();
+            if (sc.contains("reward")) params.scoring.match = sc["reward"].get<int32_t>();
+            if (sc.contains("mismatch")) {
+                int32_t mm = sc["mismatch"].get<int32_t>();
+                params.scoring.mismatch = (mm > 0) ? -mm : mm;
+            }
+            if (sc.contains("penalty")) {
+                int32_t p = sc["penalty"].get<int32_t>();
+                params.scoring.mismatch = (p > 0) ? -p : p;
+            }
+            if (sc.contains("gap_open")) params.scoring.gap_open = sc["gap_open"].get<int32_t>();
+            if (sc.contains("gapopen")) params.scoring.gap_open = sc["gapopen"].get<int32_t>();
+            if (sc.contains("gap_extend")) params.scoring.gap_extend = sc["gap_extend"].get<int32_t>();
+            if (sc.contains("gapextend")) params.scoring.gap_extend = sc["gapextend"].get<int32_t>();
+        }
+        if (req_json.contains("match")) params.scoring.match = req_json["match"].get<int32_t>();
+        if (req_json.contains("reward")) params.scoring.match = req_json["reward"].get<int32_t>();
+        if (req_json.contains("mismatch")) {
+            int32_t mm = req_json["mismatch"].get<int32_t>();
+            params.scoring.mismatch = (mm > 0) ? -mm : mm;
+        }
+        if (req_json.contains("penalty")) {
+            int32_t p = req_json["penalty"].get<int32_t>();
+            params.scoring.mismatch = (p > 0) ? -p : p;
+        }
+        if (req_json.contains("gap_open")) params.scoring.gap_open = req_json["gap_open"].get<int32_t>();
+        if (req_json.contains("gapopen")) params.scoring.gap_open = req_json["gapopen"].get<int32_t>();
+        if (req_json.contains("gap_extend")) params.scoring.gap_extend = req_json["gap_extend"].get<int32_t>();
+        if (req_json.contains("gapextend")) params.scoring.gap_extend = req_json["gapextend"].get<int32_t>();
+
+        if (backend_name == "local_engine") {
+            try {
+                params.validate();
+            } catch (const std::exception& e) {
+                res.status = 400;
+                res.set_content(nlohmann::json{{"error", std::string("Desteklenmeyen veya geçersiz parametre: ") + e.what()}}.dump(), "application/json; charset=utf-8");
+                return;
+            }
+        }
+
         try {
             std::string job_id = backend->submit(db_name, std::move(records), params);
             {
