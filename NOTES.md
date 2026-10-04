@@ -1,7 +1,7 @@
 # blastcpp - Development and Design Notes
 
 ## Overview
-`blastcpp` is an educational, clean-room implementation of a BLAST-like local nucleotide search algorithm (blastn-style) written in modern C++20 for an undergraduate graduation project. The goal is to demonstrate the algorithmic principles of seed-and-extend sequence alignment (indexing, word matching, two-hit ungapped extension, banded gapped extension with affine gaps, and Karlin-Altschul statistical significance) without depending on or wrapping NCBI BLAST+.
+`blastcpp` is an educational, clean-room implementation of a BLAST-like local nucleotide search algorithm (blastn-style) written in modern C++20 for an undergraduate graduation project. The goal is to demonstrate the algorithmic principles of seed-and-extend sequence alignment (indexing, word matching, configurable single-hit (default) and two-hit ungapped extension, banded gapped extension with affine gaps, and Karlin-Altschul statistical significance) without depending on or wrapping NCBI BLAST+.
 
 ## Algorithm choices
 - **Language & Standard**: Modern C++20 (`std::span`, `std::string_view`, concepts, RAII, zero-overhead abstractions, no raw owning pointers).

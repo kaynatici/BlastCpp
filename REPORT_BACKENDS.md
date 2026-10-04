@@ -38,7 +38,7 @@ While `local_engine` and `blastplus` implement the same Karlin-Altschul alignmen
    - `local_engine` uses clean-room length adjustment based on exact database base count. As a result, E-values agree within the same order of magnitude but can exhibit small scaling factors.
 2. **Ungapped Heuristic Cutoffs**:
    - `blastn` employs two-hit window heuristics and word-packing bit-parallel scanning.
-   - `local_engine` utilizes direct hash index lookup with an ungapped X-drop threshold before banded dynamic programming extension.
+   - `local_engine` defaults to SingleHit extension (`SearchParams::hit_rule = HitRule::SingleHit`) with direct CSR index lookup and an ungapped X-drop threshold before banded dynamic programming extension (two-hit rule is also configurable via `HitRule::TwoHit`). All validation and backend comparison benchmarks were executed under default `HitRule::SingleHit`.
 3. **Traceback and Banded Gapping**:
    - `local_engine` computes global-in-band Myers DP alignment over the seed neighborhood.
    - `blastn` employs a greedy DP heuristic (GreedyAlign) for nucleotide tasks.

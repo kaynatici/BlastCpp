@@ -63,7 +63,7 @@ To ensure identical search conditions, the exact same alignment and scoring para
 
 ## 4. Discussion of Architectural Differences
 
-1. **Seeding Strategy**: `blastcpp` implements clean-room CSR counting-sort direct addressing ($7 \le k \le 16$), while NCBI BLAST+ supports multi-volume memory-mapped indices and discontiguous seed templates (`megablast` / `dc-megablast`).
+1. **Seeding Strategy**: `blastcpp` implements clean-room CSR counting-sort direct addressing ($7 \le k \le 13$) with configurable single-hit and two-hit ungapped extension rules (`HitRule::SingleHit` and `HitRule::TwoHit`). All validation benchmarks reported in this document were executed under the engine's default single-hit strategy (`hit_rule = HitRule::SingleHit`, $k=11$), whereas NCBI BLAST+ supports multi-volume memory-mapped indices, two-hit heuristic window scanning, and discontiguous seed templates (`megablast` / `dc-megablast`).
 2. **Coordinate Formatting**: `blastcpp` strictly matches BLAST `outfmt 6` coordinate conventions, correctly representing Minus-strand subject coordinates ($s_{\text{start}} > s_{\text{end}}$).
 3. **Statistical Scoring**: Both engines compute bit scores and E-values using Karlin-Altschul parameters ($\lambda = 0.625, K = 0.41$). Minor E-value differences arise from database-wide length adjustment $n' = n - N_{\text{seqs}} \cdot l$ versus NCBI's per-sequence localized adjustments.
 4. **Memory Model**: `blastcpp` loads database sequences into contiguous in-memory byte vectors with zero per-hit dynamic allocations during seeding.

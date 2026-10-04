@@ -5,7 +5,7 @@
 [![Docker](https://img.shields.io/badge/Docker-Ready-blue.svg)](https://www.docker.com/)
 [![Tests](https://img.shields.io/badge/Tests-59%2F59%20Passed-success.svg)](#testing--continuous-integration)
 
-**`blastcpp`** is an educational, clean-room local nucleotide sequence alignment engine (blastn-style) written in modern C++20 for an undergraduate graduation thesis. It implements the complete seed-and-extend local alignment pipeline—direct-addressing CSR k-mer indexing, two-hit ungapped extension with X-dropoff, Gotoh banded affine gapped dynamic programming, and Karlin-Altschul statistical significance modeling—without wrapping or depending on NCBI BLAST+.
+**`blastcpp`** is an educational, clean-room local nucleotide sequence alignment engine (blastn-style) written in modern C++20 for an undergraduate graduation thesis. It implements the complete seed-and-extend local alignment pipeline—direct-addressing CSR k-mer indexing, configurable single-hit (default) and two-hit ungapped extension with X-dropoff, Gotoh banded affine gapped dynamic programming, and Karlin-Altschul statistical significance modeling—without wrapping or depending on NCBI BLAST+.
 
 In addition to the core search library and CLI tools, `blastcpp` provides a multi-backend search abstraction supporting both the clean-room engine (`local_engine`) and local NCBI BLAST+ (`blastplus`), an asynchronous REST API job server, and a pure static, zero-dependency offline web frontend styled after the NCBI BLAST web interface with full Turkish localization.
 
