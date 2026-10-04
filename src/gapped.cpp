@@ -134,18 +134,24 @@ std::string build_cigar(std::string_view q_align, std::string_view s_align) {
     return cigar;
 }
 
-std::optional<Hsp> align_gapped_banded(
+static std::optional<Hsp> align_gapped_banded_single_window(
     std::span<const uint8_t> query,
     std::span<const uint8_t> subject,
     const Hsp& seed_hsp,
-    const GappedOptions& options
+    const GappedOptions& options,
+    int32_t current_flank,
+    bool& hit_left,
+    bool& hit_right
 ) {
+    hit_left = false;
+    hit_right = false;
+
     if (query.empty() || subject.empty()) {
         return std::nullopt;
     }
 
-    const size_t q_flank = static_cast<size_t>(std::max(0, options.flank));
-    const size_t s_flank = static_cast<size_t>(std::max(0, options.flank));
+    const size_t q_flank = static_cast<size_t>(std::max(0, current_flank));
+    const size_t s_flank = static_cast<size_t>(std::max(0, current_flank));
 
     const size_t q_start = (seed_hsp.query_start > q_flank) ? (seed_hsp.query_start - q_flank) : 0;
     const size_t q_end = std::min(query.size(), seed_hsp.query_end + q_flank);
@@ -418,6 +424,9 @@ std::optional<Hsp> align_gapped_banded(
         }
     }
 
+    hit_left = (curr_i == 0 && q_start > 0) || (curr_j == 0 && s_start > 0);
+    hit_right = (best_i == m && q_end < query.size()) || (best_j == n && s_end < subject.size());
+
     Hsp res;
     res.query_start = q_start + static_cast<size_t>(curr_i);
     res.query_end = q_start + static_cast<size_t>(best_i);
@@ -435,6 +444,66 @@ std::optional<Hsp> align_gapped_banded(
     res.gaps = gaps;
 
     return res;
+}
+
+std::optional<Hsp> align_gapped_banded(
+    std::span<const uint8_t> query,
+    std::span<const uint8_t> subject,
+    const Hsp& seed_hsp,
+    const GappedOptions& options
+) {
+    if (query.empty() || subject.empty()) {
+        return std::nullopt;
+    }
+
+    int32_t current_flank = std::max(0, options.flank);
+    const int32_t max_flank = std::max(current_flank, options.max_flank);
+    const int32_t max_expansions = std::max(0, options.max_expansions);
+
+    std::optional<Hsp> best_hsp = std::nullopt;
+
+    for (int32_t exp_step = 0; exp_step <= max_expansions; ++exp_step) {
+        bool hit_left = false;
+        bool hit_right = false;
+
+        auto hsp_opt = align_gapped_banded_single_window(
+            query, subject, seed_hsp, options, current_flank, hit_left, hit_right
+        );
+
+        if (hsp_opt) {
+            best_hsp = std::move(hsp_opt);
+        }
+
+        // If neither boundary of the subwindow was reached, alignment terminated naturally.
+        // Guarantees bit-exact reproduction for non-boundary alignments.
+        if (!hit_left && !hit_right) {
+            break;
+        }
+
+        // Stop if expansion limits reached
+        if (exp_step >= max_expansions || current_flank >= max_flank) {
+            break;
+        }
+
+        // Advance flank schedule: 100 -> 250 -> 500 -> 1000
+        int32_t next_flank = current_flank;
+        if (current_flank < 250) {
+            next_flank = std::min(max_flank, 250);
+        } else if (current_flank < 500) {
+            next_flank = std::min(max_flank, 500);
+        } else if (current_flank < 1000) {
+            next_flank = std::min(max_flank, 1000);
+        } else {
+            next_flank = std::min(max_flank, current_flank * 2);
+        }
+
+        if (next_flank <= current_flank) {
+            break;
+        }
+        current_flank = next_flank;
+    }
+
+    return best_hsp;
 }
 
 std::optional<Hsp> align_gapped_banded(
@@ -532,9 +601,40 @@ std::vector<Hsp> extend_hsps_gapped(
     std::vector<Hsp> gapped_results;
     gapped_results.reserve(ungapped_hsps.size());
 
-    for (const auto& uhsp : ungapped_hsps) {
+    // Sort ungapped seeds descending by score so high-scoring seeds expand first
+    std::vector<Hsp> sorted_uhsps = ungapped_hsps;
+    std::stable_sort(sorted_uhsps.begin(), sorted_uhsps.end(), [](const Hsp& a, const Hsp& b) {
+        if (a.score != b.score) {
+            return a.score > b.score;
+        }
+        const size_t len_a = (a.query_end - a.query_start) + (a.subj_end - a.subj_start);
+        const size_t len_b = (b.query_end - b.query_start) + (b.subj_end - b.subj_start);
+        return len_a > len_b;
+    });
+
+    for (const auto& uhsp : sorted_uhsps) {
         if (uhsp.subj_idx >= db.size()) {
             continue;
+        }
+
+        // Check if uhsp is already fully covered by a previously computed gapped alignment
+        bool covered = false;
+        for (const auto& acc : gapped_results) {
+            if (acc.subj_idx == uhsp.subj_idx && acc.strand == uhsp.strand) {
+                if (uhsp.query_start >= acc.query_start && uhsp.query_end <= acc.query_end &&
+                    uhsp.subj_start >= acc.subj_start && uhsp.subj_end <= acc.subj_end) {
+                    const int64_t d_seed = static_cast<int64_t>(uhsp.subj_start) - static_cast<int64_t>(uhsp.query_start);
+                    const int64_t d_acc = static_cast<int64_t>(acc.subj_start) - static_cast<int64_t>(acc.query_start);
+                    if (std::abs(d_seed - d_acc) <= options.band_width) {
+                        covered = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (covered) {
+            continue; // Skip running banded DP for redundant covered seed
         }
 
         const auto subj_codes = db.sequence(uhsp.subj_idx);

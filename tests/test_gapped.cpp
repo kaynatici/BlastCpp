@@ -503,14 +503,13 @@ TEST_CASE("Gapped: Flank boundary evaluation on multi-indel synthetic 1200bp seq
         if (h.score >= 300) major_hsps.push_back(h);
     }
 
-    // Due to the fixed flank=100 window limitation, the 1200 bp region is fragmented into 4 separate HSPs
-    // each spanning approximately seed_len + 2*flank (~350 bp)
-    CHECK(major_hsps.size() == 4);
-    for (const auto& h : major_hsps) {
-        size_t hsp_len = h.query_end - h.query_start;
-        // Each fragmented HSP length is bounded by the flank window (~250-360 bp)
-        CHECK(hsp_len <= 360);
-    }
+    // With dynamic flank expansion, all 7 indels are unified into 1 single full-length HSP matching Biopython (score 2108)
+    REQUIRE(major_hsps.size() == 1);
+    CHECK(major_hsps[0].query_start == 0);
+    CHECK(major_hsps[0].subj_start == 0);
+    CHECK(major_hsps[0].query_end == 1201);
+    CHECK(major_hsps[0].subj_end == 1198);
+    CHECK(major_hsps[0].score == 2108);
 
     // 2. Search with expanded flank = 1200 bp (covering the full sequence length)
     GappedOptions gapped_opts_wide;
@@ -531,5 +530,85 @@ TEST_CASE("Gapped: Flank boundary evaluation on multi-indel synthetic 1200bp seq
     CHECK(wide_major_hsps[0].query_end >= 1200);
     CHECK(wide_major_hsps[0].subj_end >= 1195);
     CHECK(wide_major_hsps[0].score > 2000);
+}
+
+TEST_CASE("Gapped: Dynamic flank expansion on 3kb sequence with indels every 100bp", "[gapped][benchmark]") {
+    std::mt19937_64 rng(12345);
+    const char bases[] = {'A', 'C', 'G', 'T'};
+
+    std::string subject_str;
+    subject_str.reserve(3000);
+    for (size_t i = 0; i < 3000; ++i) subject_str.push_back(bases[rng() % 4]);
+
+    // Indels every ~100 bp (alternating insertion / deletion of 3 bp)
+    std::vector<std::pair<size_t, int>> indels;
+    for (size_t p = 100; p < 2900; p += 100) {
+        indels.push_back({p, (rng() % 2 == 0) ? 3 : -3});
+    }
+
+    std::string query_str;
+    size_t s_pos = 0;
+    size_t indel_idx = 0;
+    while (s_pos < subject_str.size()) {
+        if (indel_idx < indels.size() && s_pos == indels[indel_idx].first) {
+            int delta = indels[indel_idx].second;
+            indel_idx++;
+            if (delta > 0) {
+                for (int k = 0; k < delta; ++k) query_str.push_back(bases[rng() % 4]);
+                query_str.push_back(subject_str[s_pos++]);
+            } else {
+                s_pos += static_cast<size_t>(-delta);
+            }
+        } else {
+            char b = subject_str[s_pos++];
+            if ((rng() % 100) < 3) {
+                query_str.push_back(bases[(rng() % 3 + 1 + (b == 'A' ? 0 : b == 'C' ? 1 : b == 'G' ? 2 : 3)) % 4]);
+            } else {
+                query_str.push_back(b);
+            }
+        }
+    }
+
+    Database db({SeqRecord{"subj_3000", "", encode(subject_str)}});
+    WordIndex index(11, 0);
+    index.build(db);
+
+    ExtensionOptions ungapped_opts;
+    ungapped_opts.seeding.hit_rule = HitRule::SingleHit;
+    ungapped_opts.min_score = 20;
+
+    // 1. Search with default dynamic options (max_flank = 1000)
+    // Substantially unifies indels compared to fixed flank=100 (which produced 13 fragments)
+    GappedOptions opts_default;
+    opts_default.band_width = 32;
+    opts_default.min_score = 40;
+
+    auto hsps_default = search_gapped(encode(query_str), db, index, ungapped_opts, opts_default);
+    std::vector<Hsp> major_default;
+    for (const auto& h : hsps_default) {
+        if (h.score >= 500) major_default.push_back(h);
+    }
+    // With max_flank=1000, 13 fragments are reduced down to 2 large overarching HSPs
+    CHECK(major_default.size() <= 2);
+    for (const auto& h : major_default) {
+        CHECK(h.score > 3000);
+    }
+
+    // 2. Search with expanded max_flank = 2000 and max_expansions = 4
+    GappedOptions opts_extended = opts_default;
+    opts_extended.max_flank = 2000;
+    opts_extended.max_expansions = 4;
+
+    auto hsps_extended = search_gapped(encode(query_str), db, index, ungapped_opts, opts_extended);
+    std::vector<Hsp> major_extended;
+    for (const auto& h : hsps_extended) {
+        if (h.score >= 500) major_extended.push_back(h);
+    }
+    REQUIRE(major_extended.size() == 1);
+    CHECK(major_extended[0].query_start == 0);
+    CHECK(major_extended[0].subj_start == 0);
+    CHECK(major_extended[0].query_end == query_str.size());
+    CHECK(major_extended[0].subj_end == subject_str.size());
+    CHECK(major_extended[0].score > 5000);
 }
 

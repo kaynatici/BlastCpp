@@ -601,6 +601,8 @@ Bu bölüm, `blastcpp` çekirdek motorunun (`local_engine`) doğrulanmış tekni
    - Varsayılan bant yarı-genişliği $W=32$'dir ($K = 2W + 1 = 65$ diyagonal).
    - $W=32$ bandı, kümülatif diyagonal kayması veya tekil indel uzunluğu 32 bazı aşan hizalamaları doğası gereği takip edemez (bu durum bantlı dinamik programlamanın bilinen matematiksel kısıtlamasıdır, kod hatası değildir). 32 bazdan büyük indel içeren bölgeler bant sınırında sonlanır.
 
-8. **Pencere Flank Sınırı (flank = 100 bp)**:
-   - Boşluklu hizalama penceresi tohum HSP etrafında $q_{\text{start}} = \text{seed.start} - \text{flank}$ ve $q_{\text{end}} = \text{seed.end} + \text{flank}$ sınırlarıyla kırpılır (varsayılan $\text{flank}=100\text{ bp}$).
-   - Çoklu küçük indel içeren uzun homolog bölgelerde (>300 bp), hizalama pencere kenarına ulaştığında durur ve bölge birden fazla örtüşen parçalı HSP olarak döner. Geniş pencere ($\text{flank} \ge 1000\text{ bp}$) ile çalıştırıldığında ise tüm indeller tek bir global HSP içinde başarıyla birleştirilmektedir.
+8. **Dinamik Pencere Flank Genişletmesi ve Yinelenen Tohum Ayıklama (Dynamic Flank Expansion & Duplicate Seed Suppression)**:
+   - Boşluklu hizalama başlangıçta $\text{flank}=100\text{ bp}$ alt penceresiyle başlatılır.
+   - Geri izleme (traceback) veya hizalama pik noktasının alt pencere sol (`curr_i == 0 && q_start > 0` veya `curr_j == 0 && s_start > 0`) ya da sağ (`best_i == m && q_end < query.size()` veya `best_j == n && s_end < subject.size()`) kenarına dayandığı tespit edildiğinde, pencere kontrollü adımlarla ($100 \rightarrow 250 \rightarrow 500 \rightarrow 1000\text{ bp}$, $\text{max\_expansions}=3$, $\text{max\_flank}=1000$) dinamik olarak genişletilir.
+   - Pencere kenarına dayanmayan hizalamalarda bit düzeyinde birebir aynı çıktılar korunur.
+   - Genişletilmiş bir boşluklu hizalama başka bir tohumun aralığını tamamen kapsıyorsa, o tohum için yinelenen bantlı DP hesabı atlanır (`duplicate seed suppression`); bu sayede hem çalışma süresi optimize edilir hem de NCBI BLAST+ ile koordinat örtüşmesi %89,40'tan %91,18'e yükselirken bit skoru oranı 1.0005'e ulaşır.

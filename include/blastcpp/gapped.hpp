@@ -19,9 +19,11 @@ namespace blastcpp {
 struct GappedOptions {
     ScoringScheme scoring{2, -3, 5, 2};  ///< Match (+2), mismatch (-3), gap_open (5), gap_extend (2)
     int32_t band_width{32};              ///< Half-width W of band around seed diagonal (total band 2W+1)
-    int32_t flank{100};                  ///< Flank bases to extend beyond seed HSP bounds on both sides
+    int32_t flank{100};                  ///< Initial flank bases to extend beyond seed HSP bounds on both sides
     int64_t min_score{0};                ///< Score cutoff; HSPs with gapped score < min_score are discarded
     double max_overlap_fraction{0.5};    ///< Overlap fraction threshold for redundant HSP removal
+    int32_t max_flank{1000};             ///< Maximum flank allowed during dynamic expansion (100 -> 250 -> 500 -> 1000)
+    int32_t max_expansions{3};           ///< Maximum dynamic expansion attempts per seed
 };
 
 /**

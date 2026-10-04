@@ -6,11 +6,11 @@ This report validates the accuracy, statistical scoring concordance, coordinate 
 
 | Metric | blastcpp | NCBI blastn | Concordance / Delta |
 | :--- | :--- | :--- | :--- |
-| **Total Target Hits** | 131 | 109 | 34 mutual hits (31.2%) |
-| **Mean Coordinate Overlap** | - | - | **89.40%** |
-| **Mean % Identity Diff** | - | - | **0.815%** (max: 14.12%) |
-| **Mean Bit Score Ratio** | - | - | **0.9828** ($\pm$0.02) |
-| **Execution Wall Time** | 37.5 ms | 29.3 ms | 0.78x speedup ratio |
+| **Total Target Hits** | 130 | 109 | 34 mutual hits (31.2%) |
+| **Mean Coordinate Overlap** | - | - | **91.18%** |
+| **Mean % Identity Diff** | - | - | **0.770%** (max: 14.12%) |
+| **Mean Bit Score Ratio** | - | - | **1.0005** ($\pm$0.02) |
+| **Execution Wall Time** | 31.6 ms | 27.2 ms | 0.86x speedup ratio |
 
 ## 2. Test Configuration & Parameters
 
@@ -28,7 +28,7 @@ To ensure identical search conditions, the exact same alignment and scoring para
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `planted_q01_85pct_minus` | Minus | 8971..8960 | 8971..8960 | 100.0% | 100.00% | 100.00% | 22.9 | 22.9 | 3.50e+00 | 3.50e+00 |
 | `planted_q01_85pct_minus` | Plus | 16718..16733 | 16718..16733 | 100.0% | 93.75% | 93.75% | 25.6 | 25.6 | 1.00e+00 | 5.40e-01 |
-| `planted_q02_98pct_minus` | Minus | 9581..8782 | 9354..8782 | 71.6% | 97.88% | 97.04% | 1364.0 | 955.3 | 0.00e+00 | 1.03e-280 |
+| `planted_q02_98pct_minus` | Minus | 9581..8782 | 9581..8782 | 100.0% | 97.88% | 97.88% | 1364.0 | 1364.6 | 0.00e+00 | 0.00e+00 |
 | `planted_q02_98pct_minus` | Plus | 13341..13352 | 13341..13352 | 100.0% | 100.00% | 100.00% | 22.9 | 22.9 | 4.80e+00 | 4.70e+00 |
 | `planted_q03_98pct_minus` | Minus | 43267..43250 | 43267..43250 | 100.0% | 88.89% | 88.89% | 24.7 | 24.7 | 4.10e-01 | 4.01e-01 |
 | `planted_q03_98pct_minus` | Plus | 17171..17183 | 24895..24912 | 0.0% | 100.00% | 88.89% | 24.7 | 24.7 | 4.10e-01 | 4.01e-01 |
@@ -42,7 +42,7 @@ To ensure identical search conditions, the exact same alignment and scoring para
 | `planted_q08_85pct_minus` | Plus | 17972..17988 | 27385..27409 | 0.0% | 94.12% | 80.00% | 23.8 | 23.8 | 8.20e-01 | 4.30e-01 |
 | `planted_q09_95pct_plus` | Plus | 23414..23424 | 23414..23424 | 100.0% | 100.00% | 100.00% | 21.1 | 21.1 | 2.80e+00 | 2.80e+00 |
 | `planted_q10_95pct_plus` | Minus | 46922..46906 | 46922..46906 | 100.0% | 88.23% | 88.24% | 22.9 | 22.9 | 2.30e+00 | 2.30e+00 |
-| `planted_q10_95pct_plus` | Plus | 5427..5826 | 5427..5732 | 76.5% | 94.75% | 95.10% | 621.0 | 479.2 | 1.35e-180 | 1.03e-137 |
+| `planted_q10_95pct_plus` | Plus | 5427..5826 | 5427..5826 | 100.0% | 94.75% | 94.75% | 621.0 | 621.6 | 1.35e-180 | 1.34e-180 |
 | `planted_q11_98pct_plus` | Minus | 36591..36577 | 36591..36577 | 100.0% | 93.33% | 93.33% | 23.8 | 23.8 | 4.80e+00 | 2.60e+00 |
 | `planted_q11_98pct_plus` | Plus | 32207..32219 | 32207..32219 | 100.0% | 100.00% | 100.00% | 24.7 | 24.7 | 1.40e+00 | 1.40e+00 |
 | `planted_q12_98pct_plus` | Minus | 3302..3289 | 43306..43292 | 0.0% | 92.86% | 93.75% | 22.0 | 22.0 | 4.90e+00 | 2.60e+00 |
@@ -51,7 +51,7 @@ To ensure identical search conditions, the exact same alignment and scoring para
 | `planted_q14_95pct_plus` | Minus | 17458..17446 | 17458..17446 | 100.0% | 100.00% | 100.00% | 24.7 | 24.7 | 6.60e-01 | 6.58e-01 |
 | `planted_q14_95pct_plus` | Plus | 32251..32650 | 32251..32650 | 100.0% | 94.51% | 94.51% | 619.0 | 619.8 | 4.73e-180 | 4.70e-180 |
 | `planted_q15_90pct_plus` | Minus | 14722..14699 | 14722..14699 | 100.0% | 82.14% | 82.14% | 23.8 | 23.8 | 1.40e+00 | 7.30e-01 |
-| `planted_q15_90pct_plus` | Plus | 12092..12340 | 12113..12340 | 91.6% | 89.56% | 89.91% | 329.0 | 305.2 | 7.12e-93 | 1.50e-85 |
+| `planted_q15_90pct_plus` | Plus | 12092..12340 | 12092..12340 | 100.0% | 89.56% | 89.56% | 329.0 | 329.5 | 7.12e-93 | 7.04e-93 |
 | `planted_q16_85pct_plus` | Minus | 27649..27638 | 27649..27638 | 100.0% | 100.00% | 100.00% | 22.9 | 22.9 | 2.30e+00 | 2.30e+00 |
 | `planted_q16_85pct_plus` | Plus | 43535..43547 | 43535..43547 | 100.0% | 100.00% | 100.00% | 24.7 | 24.7 | 6.70e-01 | 6.65e-01 |
 | `planted_q17_85pct_plus` | Plus | 28881..29030 | 28881..29030 | 100.0% | 83.77% | 83.77% | 160.0 | 160.9 | 4.63e-42 | 2.43e-42 |
