@@ -429,3 +429,107 @@ TEST_CASE("Gapped search pipeline end-to-end", "[gapped]") {
     }
     CHECK(found_s1_gapped);
 }
+
+TEST_CASE("Gapped: Flank boundary evaluation on multi-indel synthetic 1200bp sequence", "[gapped][benchmark]") {
+    // Deterministic synthetic sequence pair with seed 42
+    std::mt19937_64 rng(42);
+    const char bases[] = {'A', 'C', 'G', 'T'};
+
+    std::string subject_str;
+    subject_str.reserve(1200);
+    for (size_t i = 0; i < 1200; ++i) {
+        subject_str.push_back(bases[rng() % 4]);
+    }
+
+    struct Indel {
+        size_t pos;
+        bool is_ins;
+        size_t len;
+    };
+    std::vector<Indel> indels = {
+        {150, true, 4},
+        {300, false, 3},
+        {450, true, 4},
+        {600, false, 4},
+        {750, true, 3},
+        {900, false, 5},
+        {1050, true, 4}
+    };
+
+    std::string query_str;
+    size_t s_pos = 0;
+    size_t indel_idx = 0;
+
+    while (s_pos < subject_str.size()) {
+        if (indel_idx < indels.size() && s_pos == indels[indel_idx].pos) {
+            const auto& ind = indels[indel_idx++];
+            if (ind.is_ins) {
+                for (size_t k = 0; k < ind.len; ++k) {
+                    query_str.push_back(bases[rng() % 4]);
+                }
+                query_str.push_back(subject_str[s_pos++]);
+            } else {
+                s_pos += ind.len;
+            }
+        } else {
+            char b = subject_str[s_pos++];
+            if ((rng() % 100) < 3) {
+                query_str.push_back(bases[(rng() % 3 + 1 + (b == 'A' ? 0 : b == 'C' ? 1 : b == 'G' ? 2 : 3)) % 4]);
+            } else {
+                query_str.push_back(b);
+            }
+        }
+    }
+
+    Database db({SeqRecord{"subj_1200", "", encode(subject_str)}});
+    WordIndex index(11, 0);
+    index.build(db);
+
+    ExtensionOptions ungapped_opts;
+    ungapped_opts.seeding.hit_rule = HitRule::SingleHit;
+    ungapped_opts.min_score = 20;
+
+    // 1. Search with default flank = 100 bp and band_width = 32
+    GappedOptions gapped_opts_default;
+    gapped_opts_default.band_width = 32;
+    gapped_opts_default.flank = 100;
+    gapped_opts_default.min_score = 40;
+
+    std::vector<Hsp> default_hsps = search_gapped(encode(query_str), db, index, ungapped_opts, gapped_opts_default);
+
+    // Filter major homologous HSPs along the main alignment axis (score > 300)
+    std::vector<Hsp> major_hsps;
+    for (const auto& h : default_hsps) {
+        if (h.score >= 300) major_hsps.push_back(h);
+    }
+
+    // Due to the fixed flank=100 window limitation, the 1200 bp region is fragmented into 4 separate HSPs
+    // each spanning approximately seed_len + 2*flank (~350 bp)
+    CHECK(major_hsps.size() == 4);
+    for (const auto& h : major_hsps) {
+        size_t hsp_len = h.query_end - h.query_start;
+        // Each fragmented HSP length is bounded by the flank window (~250-360 bp)
+        CHECK(hsp_len <= 360);
+    }
+
+    // 2. Search with expanded flank = 1200 bp (covering the full sequence length)
+    GappedOptions gapped_opts_wide;
+    gapped_opts_wide.band_width = 32;
+    gapped_opts_wide.flank = 1200;
+    gapped_opts_wide.min_score = 40;
+
+    std::vector<Hsp> wide_hsps = search_gapped(encode(query_str), db, index, ungapped_opts, gapped_opts_wide);
+
+    // With sufficient flank, banded DP unites all 7 indels into a single full-length alignment matching NCBI BLAST+
+    std::vector<Hsp> wide_major_hsps;
+    for (const auto& h : wide_hsps) {
+        if (h.score >= 300) wide_major_hsps.push_back(h);
+    }
+    REQUIRE(wide_major_hsps.size() == 1);
+    CHECK(wide_major_hsps[0].query_start == 0);
+    CHECK(wide_major_hsps[0].subj_start == 0);
+    CHECK(wide_major_hsps[0].query_end >= 1200);
+    CHECK(wide_major_hsps[0].subj_end >= 1195);
+    CHECK(wide_major_hsps[0].score > 2000);
+}
+
