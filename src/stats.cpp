@@ -16,33 +16,36 @@ KarlinParams get_karlin_params(
     if (mode == AlignmentType::Gapped &&
         scoring.match == 2 && scoring.mismatch == -3 &&
         scoring.gap_open == 5 && scoring.gap_extend == 2) {
-        // TODO(verify): Source: NCBI BLAST+ blast_stat.c tables and NCBI BLAST documentation for +2/-3 nucleotide gapped scoring (gap 5/2)
+        // Source: NCBI BLAST+ algo/blast/core/blast_stat.c (blastn_values_2_3 table, line 681; s_GetNuclValuesArray lines 3306-3313 sets *round_down = TRUE)
         return KarlinParams{
             .lambda = 0.625,
             .K = 0.41,
-            .H = 0.78
+            .H = 0.78,
+            .round_down = true
         };
     }
 
     // 2. Ungapped +2 / -3
     if (mode == AlignmentType::Ungapped &&
         scoring.match == 2 && scoring.mismatch == -3) {
-        // TODO(verify): Source: NCBI BLAST+ blast_stat.c tables and NCBI BLAST documentation for +2/-3 nucleotide ungapped scoring
+        // Source: NCBI BLAST+ algo/blast/core/blast_stat.c (s_GetNuclValuesArray lines 3306-3313 sets *round_down = TRUE for reward=2, penalty=-3)
         return KarlinParams{
             .lambda = 0.55,
             .K = 0.21,
-            .H = 0.78
+            .H = 0.78,
+            .round_down = true
         };
     }
 
     // 3. Ungapped +1 / -3
     if (mode == AlignmentType::Ungapped &&
         scoring.match == 1 && scoring.mismatch == -3) {
-        // TODO(verify): Source: NCBI BLAST+ blast_stat.c tables and NCBI BLAST documentation for +1/-3 nucleotide ungapped scoring
+        // Source: NCBI BLAST+ algo/blast/core/blast_stat.c (s_GetNuclValuesArray lines 3282-3288: round_down remains FALSE for reward=1, penalty=-3)
         return KarlinParams{
             .lambda = 1.374,
             .K = 0.711,
-            .H = 1.307
+            .H = 1.307,
+            .round_down = false
         };
     }
 
@@ -119,12 +122,12 @@ EffectiveLengths compute_effective_lengths(
     };
 }
 
-// Note: blastcpp computes E-values using standard asymptotic Karlin-Altschul statistics:
-// E = K * m_eff * n_eff * exp(-lambda * raw_score) == m_eff * n_eff * 2^(-bit_score).
-// Empirical analysis confirms that NCBI BLAST+ evaluates odd raw scores at S - 1 due to the discrete
-// score lattice (delta = 2), scaling odd-score E-values by exp(lambda) = 1.868x (ratio ~0.535x).
-// TODO(verify): Discrete lattice rule and exact BLAST_KarlinStoE_simple signature in algo/blast/core/
-// remain unverified against local source files; pending user approval for implementation.
+// Note: NCBI BLAST+ sets round_down = TRUE for nucleotide scoring schemes where the Karlin-Altschul
+// tables mandate evaluation on the even score lattice (or where odd scores are rounded down).
+// Source: NCBI BLAST+ algo/blast/core/blast_stat.h (line 221, BlastScoreBlk::round_down)
+//   and algo/blast/core/blast_hits.c (lines 1864-1869 in Blast_HSPListGetEvalues):
+//     if (hsp_list && hsp_list->hspcnt != 0 && gapped_calculation && sbp->round_down) { score &= ~1; }
+// Bit scores are computed from the unrounded raw score (never rounded down).
 
 double compute_evalue(
     int64_t raw_score,
@@ -135,7 +138,11 @@ double compute_evalue(
     if (m_eff <= 0.0 || n_eff <= 0.0) {
         return 0.0;
     }
-    return params.K * m_eff * n_eff * std::exp(-params.lambda * static_cast<double>(raw_score));
+    int64_t effective_score = raw_score;
+    if (params.round_down && (effective_score % 2 != 0)) {
+        effective_score -= 1;
+    }
+    return params.K * m_eff * n_eff * std::exp(-params.lambda * static_cast<double>(effective_score));
 }
 
 double compute_evalue_from_bit_score(
@@ -165,7 +172,11 @@ int64_t compute_score_cutoff_for_evalue(
     }
 
     const double raw = (std::log(search_space) - std::log(target_evalue)) / params.lambda;
-    return std::max<int64_t>(0, static_cast<int64_t>(std::ceil(raw)));
+    int64_t cutoff = std::max<int64_t>(0, static_cast<int64_t>(std::ceil(raw)));
+    if (params.round_down && (cutoff % 2 != 0)) {
+        cutoff += 1;
+    }
+    return cutoff;
 }
 
 void compute_hsp_statistics(

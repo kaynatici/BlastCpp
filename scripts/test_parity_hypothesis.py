@@ -1,5 +1,6 @@
 import subprocess
 import math
+import random
 from pathlib import Path
 
 # 1. Test the 34 mutual hits from Part 9 validation
@@ -25,7 +26,6 @@ res_cpp = subprocess.run([
     "--strand", "both", "--outfmt", "6"
 ], capture_output=True, text=True, check=True)
 
-# Parse blastcpp: qseqid(0), sseqid(1), pident(2), len(3), mis(4), gap(5), qstart(6), qend(7), sstart(8), send(9), evalue(10), bitscore(11)
 cpp_hits = {}
 for line in res_cpp.stdout.strip().splitlines():
     p = line.split("\t")
@@ -51,82 +51,93 @@ for line in res_bn.stdout.strip().splitlines():
         parity = "EVEN" if (score % 2 == 0) else "ODD"
         parity_data.append((qid, score, parity, bitscore, evalue, cpp_e, ratio))
 
-print(f"{'Query ID':25s} | {'Raw S':5s} | {'Parity':6s} | {'BN Eval':10s} | {'CPP Eval':10s} | {'Ratio (cpp/bn)':14s}")
-print("-" * 80)
-even_ratios = []
-odd_ratios = []
+even_ratios = [r for _, _, p, _, _, _, r in parity_data if p == "EVEN"]
+odd_ratios = [r for _, _, p, _, _, _, r in parity_data if p == "ODD"]
 
-for qid, score, parity, bitscore, bn_e, cpp_e, ratio in parity_data:
-    if parity == "EVEN":
-        even_ratios.append(ratio)
-    else:
-        odd_ratios.append(ratio)
-    if bn_e > 1e-4: # show noise hits where difference is visible
-        print(f"{qid:25s} | {score:5d} | {parity:6s} | {bn_e:10.4f} | {cpp_e:10.4f} | {ratio:14.4f}")
+print(f"EVEN Raw Score S (N={len(even_ratios)}): Mean E-ratio = {sum(even_ratios)/len(even_ratios):.4f}, Min = {min(even_ratios):.4f}, Max = {max(even_ratios):.4f}")
+print(f"ODD  Raw Score S (N={len(odd_ratios)}):  Mean E-ratio = {sum(odd_ratios)/len(odd_ratios):.4f}, Min = {min(odd_ratios):.4f}, Max = {max(odd_ratios):.4f}")
 
-print("\n--- SUMMARY FOR 34 MUTUAL HITS ---")
-if even_ratios:
-    print(f"EVEN Raw Score S (N={len(even_ratios)}): Mean E-ratio = {sum(even_ratios)/len(even_ratios):.4f}, Min = {min(even_ratios):.4f}, Max = {max(even_ratios):.4f}")
-if odd_ratios:
-    print(f"ODD  Raw Score S (N={len(odd_ratios)}):  Mean E-ratio = {sum(odd_ratios)/len(odd_ratios):.4f}, Min = {min(odd_ratios):.4f}, Max = {max(odd_ratios):.4f}")
-
-# 2. Test with 2,000 noise hits from random queries
+# 2. Test with >= 2,000 noise hits from random queries
 print("\n" + "=" * 80)
-print("TESTING E-VALUE RATIO BY RAW SCORE PARITY: 2,000 NOISE HITS")
+print("TESTING E-VALUE RATIO BY RAW SCORE PARITY: >= 2,000 NOISE HITS")
 print("=" * 80)
 
-# Use calib queries against calib 1Mb db
-q_calib = "/tmp/calib_q1000.fasta"
-db_calib_bn = "/tmp/calib_db_blastn"
-db_calib_cpp = "/tmp/calib_1mb_k11.bidx"
+# Generate 800 random queries (lengths 150-400 bp) against lambda_phage
+rng = random.Random(42)
+bases = ['A', 'C', 'G', 'T']
+q_noise_path = Path("/tmp/noise_queries.fasta")
+with open(q_noise_path, "w") as f:
+    for i in range(800):
+        qlen = rng.randint(150, 400)
+        qseq = "".join(rng.choice(bases) for _ in range(qlen))
+        f.write(f">noise_q{i:04d}_len{qlen}\n{qseq}\n")
 
-if Path(q_calib).exists() and Path(db_calib_bn + ".nhr").exists():
-    res_bn_noise = subprocess.run([
-        "blastn", "-db", db_calib_bn, "-query", q_calib,
-        "-task", "blastn", "-word_size", "11", "-reward", "2", "-penalty", "-3",
-        "-gapopen", "5", "-gapextend", "2", "-dust", "no", "-evalue", "10",
-        "-strand", "both", "-outfmt", "6 qseqid sseqid score bitscore evalue sstart send"
-    ], capture_output=True, text=True, check=True)
+res_bn_noise = subprocess.run([
+    "blastn", "-db", db_blastn, "-query", str(q_noise_path),
+    "-task", "blastn", "-word_size", "11", "-reward", "2", "-penalty", "-3",
+    "-gapopen", "5", "-gapextend", "2", "-dust", "no", "-evalue", "10",
+    "-strand", "both", "-outfmt", "6 qseqid sseqid score bitscore evalue sstart send"
+], capture_output=True, text=True, check=True)
 
-    res_cpp_noise = subprocess.run([
-        "./build/blastcpp", "search", "--db", db_calib_cpp, "--query", q_calib,
-        "--word-size", "11", "--reward", "2", "--penalty", "-3",
-        "--gapopen", "5", "--gapextend", "2", "--dust", "no", "--evalue", "10",
-        "--strand", "both", "--outfmt", "6"
-    ], capture_output=True, text=True, check=True)
+res_cpp_noise = subprocess.run([
+    "./build/blastcpp", "search", "--db", db_cpp, "--query", str(q_noise_path),
+    "--word-size", "11", "--reward", "2", "--penalty", "-3",
+    "--gapopen", "5", "--gapextend", "2", "--dust", "no", "--evalue", "10",
+    "--strand", "both", "--outfmt", "6"
+], capture_output=True, text=True, check=True)
 
-    cpp_noise_hits = {}
-    for line in res_cpp_noise.stdout.strip().splitlines():
-        p = line.split("\t")
-        key = (p[0], min(int(p[8]), int(p[9])), max(int(p[8]), int(p[9])))
-        cpp_noise_hits[key] = {
-            "evalue": float(p[10]),
-            "bitscore": float(p[11])
-        }
+cpp_noise_hits = {}
+for line in res_cpp_noise.stdout.strip().splitlines():
+    p = line.split("\t")
+    key = (p[0], min(int(p[8]), int(p[9])), max(int(p[8]), int(p[9])))
+    cpp_noise_hits[key] = {
+        "evalue": float(p[10]),
+        "bitscore": float(p[11])
+    }
 
-    noise_even_ratios = []
-    noise_odd_ratios = []
-    matched_noise = 0
+noise_even_ratios = []
+noise_odd_ratios = []
+matched_noise = 0
 
-    for line in res_bn_noise.stdout.strip().splitlines()[:2000]:
-        p = line.split("\t")
-        qid = p[0]
+for line in res_bn_noise.stdout.strip().splitlines():
+    p = line.split("\t")
+    qid = p[0]
+    score = int(p[2])
+    evalue = float(p[4])
+    sstart, send = int(p[5]), int(p[6])
+    key = (qid, min(sstart, send), max(sstart, send))
+    if key in cpp_noise_hits:
+        cpp_e = cpp_noise_hits[key]["evalue"]
+        if evalue > 0:
+            matched_noise += 1
+            ratio = cpp_e / evalue
+            if score % 2 == 0:
+                noise_even_ratios.append(ratio)
+            else:
+                noise_odd_ratios.append(ratio)
+
+print(f"Total matched noise hits: {matched_noise}")
+if noise_even_ratios:
+    print(f"EVEN Raw Score S (N={len(noise_even_ratios)}): Mean E-ratio = {sum(noise_even_ratios)/len(noise_even_ratios):.4f}, Min = {min(noise_even_ratios):.4f}, Max = {max(noise_even_ratios):.4f}")
+if noise_odd_ratios:
+    print(f"ODD  Raw Score S (N={len(noise_odd_ratios)}):  Mean E-ratio = {sum(noise_odd_ratios)/len(noise_odd_ratios):.4f}, Min = {min(noise_odd_ratios):.4f}, Max = {max(noise_odd_ratios):.4f}")
+
+# Distribution of scores and ratios
+print("\nScore-level breakdown of noise hits:")
+from collections import defaultdict
+score_ratios = defaultdict(list)
+for line in res_bn_noise.stdout.strip().splitlines():
+    p = line.split("\t")
+    key = (p[0], min(int(p[5]), int(p[6])), max(int(p[5]), int(p[6])))
+    if key in cpp_noise_hits:
         score = int(p[2])
-        evalue = float(p[4])
-        sstart, send = int(p[5]), int(p[6])
-        key = (qid, min(sstart, send), max(sstart, send))
-        if key in cpp_noise_hits:
-            cpp_e = cpp_noise_hits[key]["evalue"]
-            if evalue > 0:
-                matched_noise += 1
-                ratio = cpp_e / evalue
-                if score % 2 == 0:
-                    noise_even_ratios.append(ratio)
-                else:
-                    noise_odd_ratios.append(ratio)
+        bn_e = float(p[4])
+        cpp_e = cpp_noise_hits[key]["evalue"]
+        if bn_e > 0:
+            score_ratios[score].append(cpp_e / bn_e)
 
-    print(f"Matched noise hits: {matched_noise}")
-    if noise_even_ratios:
-        print(f"EVEN Raw Score S (N={len(noise_even_ratios)}): Mean E-ratio = {sum(noise_even_ratios)/len(noise_even_ratios):.4f}, Min = {min(noise_even_ratios):.4f}, Max = {max(noise_even_ratios):.4f}")
-    if noise_odd_ratios:
-        print(f"ODD  Raw Score S (N={len(noise_odd_ratios)}):  Mean E-ratio = {sum(noise_odd_ratios)/len(noise_odd_ratios):.4f}, Min = {min(noise_odd_ratios):.4f}, Max = {max(noise_odd_ratios):.4f}")
+for sc in sorted(score_ratios.keys()):
+    r_list = score_ratios[sc]
+    mean_r = sum(r_list) / len(r_list)
+    parity = "EVEN" if sc % 2 == 0 else "ODD"
+    print(f"  Raw Score S={sc:2d} ({parity:4s}): N={len(r_list):4d} hits | Mean E-ratio = {mean_r:.4f}")

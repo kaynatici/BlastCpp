@@ -15,6 +15,7 @@ struct KarlinParams {
     double lambda{0.0};  ///< Scale parameter lambda
     double K{0.0};       ///< Search space multiplier K
     double H{0.0};       ///< Relative entropy per position H (for length adjustment)
+    bool round_down{false}; ///< NCBI BLAST+ round_down flag (rounds odd raw scores down to even for E-values and up for cutoffs)
 
     bool operator==(const KarlinParams& other) const noexcept = default;
 };

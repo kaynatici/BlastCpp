@@ -65,7 +65,7 @@ Depending on the operational definition of hit detection, sensitivity numbers va
 | **300 bp / 80%** | **Rule (a) Any-HSP $\ge 50\%$** | **200 / 200** | **100.0%** | **[98.1–100.0%]** | None (`R169` 2nd HSP has 52.0% overlap) |
 | **300 bp / 80%** | **Rule (b) Union-of-HSPs $\ge 50\%$**| **200 / 200** | **100.0%** | **[98.1–100.0%]** | None (`R169` union coverage: 97.3%) |
 | **1000 bp / 80%**| **Top-HSP $\ge 50\%$** | 195 / 200 | 97.5% | [94.3–98.9%] | `R015`, `R051`, `R075`, `R081`, `R115` |
-| **100 bp / 80%** | **Rule (a) Any-HSP $\ge 50\%$** | **197 / 200** | **98.5%** | **[95.7–99.5%]** | `R051`, `R075`, `R115` (`R015` 54.4%, `R081` 50.0% found) |
+| **1000 bp / 80%**| **Rule (a) Any-HSP $\ge 50\%$** | **197 / 200** | **98.5%** | **[95.7–99.5%]** | `R051`, `R075`, `R115` (`R015` 54.4%, `R081` 50.0% found) |
 | **1000 bp / 80%**| **Rule (b) Union-of-HSPs $\ge 50\%$**| **200 / 200** | **100.0%** | **[98.1–100.0%]** | None (all 5 queries have 81.0%–100.0% coverage) |
 
 ---
@@ -114,8 +114,17 @@ For the 6 replicates partitioned into multiple HSPs under $k=11$ at 80% identity
 
 ### 4.2 Why Gapped Extension Stopped Between Adjacent HSPs
 1. **Diagonal Band Co-Linearity**: Across all 6 replicates, adjacent HSPs lie strictly within $-6 \le \Delta \text{diag} \le +1$ bp (well within the Gotoh DP half-bandwidth $W = 32$). The band width itself was not the limiting factor.
-2. **X-Dropoff Score Barrier ($X_g=30$)**: In sequences with 20% divergence, localized clusters of 5–8 consecutive mismatches (costing $-3$ each = $-15$ to $-24$) combined with indel opening/extension ($-5 - 2k$) cause the running cumulative score to drop by more than $X_g = 30$ below the local maximum. Gapped dynamic programming terminates immediately upon reaching the X-dropoff boundary.
-3. **Absence of HSP Chaining**: NCBI BLAST+ bridges across these high-penalty clusters using a post-alignment HSP chaining module (`Blast_HSPChain` / composite HSP generation). `blastcpp` currently emits HSPs independently without chaining, which explains why they appear as separate records.
+2. **Smith-Waterman Local Alignment Reset**: In `blastcpp`, gapped alignment in `align_gapped_banded` implements banded Smith-Waterman local dynamic programming with $H = \max(0, \dots)$. In sequences with 20% divergence, localized clusters of mismatches ($-3$ each) and indels ($-5 - 2k$) cause the DP matrix cell values to drop to 0. Traceback stops when $H=0$, partitioning the alignment into distinct local maxima islands rather than traversing a negative-score valley.
+3. **X-Dropoff Mechanism in NCBI BLAST+**:
+   - In NCBI BLAST+, gapped extension uses X-dropoff dynamic programming:
+     - Preliminary gapped X-dropoff: `-xdrop_gap 30 bits` (`BLAST_GAP_X_DROPOFF_NUCL 30`) $\approx 33$ raw score points ($\text{bits} \times \frac{\ln 2}{\lambda}$).
+     - Final gapped alignment X-dropoff: `-xdrop_gap_final 100 bits` (`BLAST_GAP_X_DROPOFF_FINAL_NUCL 100`) $\approx 111$ raw score points.
+   - With an allowable score drop of 111 raw points below the running maximum, BLAST+ bridges substantial divergence islands and indels without terminating.
+   - In `blastcpp`, the parameter `x_dropoff = 20` is an **ungapped X-dropoff in raw score points** applied during initial seed extension, whereas gapped alignment is purely banded Smith-Waterman.
+4. **Behavior of `remove_overlapping_hsps`**:
+   - In `remove_overlapping_hsps`, redundancy is defined as $\frac{\text{overlap}}{\min(\text{cand\_len}, \text{acc\_len})} \ge 0.50$.
+   - In `R015`, the two HSPs have an overlap of 223 bp in query out of $\min(493, 534) = 493$ bp, yielding $\frac{223}{493} = 45.2\% < 50.0\%$. Thus neither HSP meets the redundancy threshold.
+   - Furthermore, `remove_overlapping_hsps` only discards redundant duplicate HSPs; it does not merge or stitch overlapping collinear HSPs.
 
 ### 4.3 Proposed Solution (Proposal Only — Not Implemented)
 - **Colinear HSP Chaining Step**: Add a post-extension DAG chaining pass:

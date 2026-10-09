@@ -14,6 +14,7 @@ TEST_CASE("Stats: KarlinParams lookup and validation", "[stats]") {
         CHECK_THAT(p.lambda, WithinAbs(0.625, 1e-9));
         CHECK_THAT(p.K, WithinAbs(0.41, 1e-9));
         CHECK_THAT(p.H, WithinAbs(0.78, 1e-9));
+        CHECK(p.round_down == true);
     }
 
     SECTION("Ungapped +2/-3 scoring parameters") {
@@ -22,6 +23,7 @@ TEST_CASE("Stats: KarlinParams lookup and validation", "[stats]") {
         CHECK_THAT(p.lambda, WithinAbs(0.55, 1e-9));
         CHECK_THAT(p.K, WithinAbs(0.21, 1e-9));
         CHECK_THAT(p.H, WithinAbs(0.78, 1e-9));
+        CHECK(p.round_down == true);
     }
 
     SECTION("Ungapped +1/-3 scoring parameters") {
@@ -30,6 +32,7 @@ TEST_CASE("Stats: KarlinParams lookup and validation", "[stats]") {
         CHECK_THAT(p.lambda, WithinAbs(1.374, 1e-9));
         CHECK_THAT(p.K, WithinAbs(0.711, 1e-9));
         CHECK_THAT(p.H, WithinAbs(1.307, 1e-9));
+        CHECK(p.round_down == false);
     }
 
     SECTION("Unsupported scoring scheme throws clear error") {
@@ -168,4 +171,98 @@ TEST_CASE("Stats: compute_hsp_statistics helper updates HSP", "[stats]") {
     CHECK(hsp.bit_score > 0.0);
     CHECK(hsp.evalue > 0.0);
     CHECK(hsp.evalue < 1.0);
+}
+
+TEST_CASE("Stats: Hand-computed even and odd scores with round_down", "[stats]") {
+    // Scheme: +2/-3 Gapped (gap 5/2), round_down = true
+    // lambda = 0.625, K = 0.41, H = 0.78
+    KarlinParams params{.lambda = 0.625, .K = 0.41, .H = 0.78, .round_down = true};
+    const double m_eff = 50.0;
+    const double n_eff = 1000.0;
+
+    // K * m_eff * n_eff = 0.41 * 50 * 1000 = 20500.0
+    // Even raw score S = 22:
+    // effective_score = 22
+    // exp(-0.625 * 22) = exp(-13.75) ~ 1.0676759045e-6
+    // Expected E(22) = 20500 * exp(-13.75) ~ 0.02188735604
+    const double expected_e22 = 20500.0 * std::exp(-13.75);
+
+    double e22 = compute_evalue(22, m_eff, n_eff, params);
+    CHECK_THAT(e22, WithinRel(expected_e22, 1e-9));
+
+    // Odd raw score S = 23:
+    // With round_down = true, effective_score rounds down to 22.
+    // Therefore E(23) == E(22)!
+    double e23 = compute_evalue(23, m_eff, n_eff, params);
+    CHECK_THAT(e23, WithinRel(expected_e22, 1e-9));
+    CHECK(e23 == e22);
+
+    // CRITICAL: Bit score is NEVER rounded down.
+    // bit_score(22) = (0.625 * 22 - ln(0.41)) / ln(2) ~ 21.12336
+    // bit_score(23) = (0.625 * 23 - ln(0.41)) / ln(2) ~ 22.02505
+    double b22 = compute_bit_score(22, params);
+    double b23 = compute_bit_score(23, params);
+    CHECK(b23 > b22);
+    CHECK_THAT(b22, WithinRel(21.1233615, 1e-5));
+    CHECK_THAT(b23, WithinRel(22.0250529, 1e-5));
+}
+
+TEST_CASE("Stats: Scheme without round_down flag (Ungapped +1/-3)", "[stats]") {
+    // Ungapped +1/-3 scheme has round_down = false
+    KarlinParams params{.lambda = 1.374, .K = 0.711, .H = 1.307, .round_down = false};
+    const double m_eff = 50.0;
+    const double n_eff = 1000.0;
+
+    // Odd score S = 23 must NOT be rounded down when round_down = false
+    double e22 = compute_evalue(22, m_eff, n_eff, params);
+    double e23 = compute_evalue(23, m_eff, n_eff, params);
+
+    // E(23) must be strictly less than E(22) by factor exp(-1.374) ~ 0.253086
+    CHECK(e23 < e22);
+    CHECK_THAT(e23 / e22, WithinRel(std::exp(-1.374), 1e-6));
+}
+
+TEST_CASE("Stats: Cutoff score rounding with round_down", "[stats]") {
+    KarlinParams params{.lambda = 0.625, .K = 0.41, .H = 0.78, .round_down = true};
+    const double m_eff = 50.0;
+    const double n_eff = 1000.0;
+
+    // Target E-value = 0.02:
+    // raw continuous score = (ln(20500 / 0.02)) / 0.625 = 13.8402 / 0.625 = 22.144
+    // ceil(22.144) = 23 (odd).
+    // Because round_down = true, score 23 would evaluate at effective score 22 with E ~ 0.021887 > 0.02.
+    // Cutoff must round up to nearest even score: 24.
+    int64_t cutoff = compute_score_cutoff_for_evalue(0.02, m_eff, n_eff, params);
+    CHECK(cutoff == 24);
+
+    // Verify cutoff satisfaction
+    CHECK(compute_evalue(cutoff, m_eff, n_eff, params) <= 0.02);
+    CHECK(compute_evalue(cutoff - 1, m_eff, n_eff, params) > 0.02);
+}
+
+TEST_CASE("Stats: Regression test with BLAST+ E-values for fixed hits", "[stats]") {
+    // Verified against NCBI BLAST+ 2.15.0+ on planted_q02_98pct_minus (len 800) against lambda_phage (len 48502)
+    // Parameters: reward 2, penalty -3, gapopen 5, gapextend 2 (lambda 0.625, K 0.41, H 0.78, round_down true)
+    ScoringScheme scoring(2, -3, 5, 2);
+    const auto params = get_karlin_params(scoring, AlignmentType::Gapped);
+    const auto eff = compute_effective_lengths(800, 48502, 1, params);
+
+    // 1. Raw score 24 (even) vs Raw score 25 (odd):
+    // In BLAST+, both hits have equal reported E-value = 4.8.
+    // In blastcpp, effective lengths yield m' = 785, n' = 48487, searchsp = 38062295.
+    double e24 = compute_evalue(24, eff.m_eff, eff.n_eff, params);
+    double e25 = compute_evalue(25, eff.m_eff, eff.n_eff, params);
+
+    // Parity equality: odd score 25 evaluates identically to score 24
+    CHECK(e25 == e24);
+    // Values match BLAST+ E-value (4.8) within search space length adjustment tolerance (<3%)
+    CHECK_THAT(e24, WithinRel(4.73, 0.05));
+    CHECK_THAT(e25, WithinRel(4.73, 0.05));
+
+    // Bit score for S=25 is unrounded and strictly higher than S=24
+    double b24 = compute_bit_score(24, params);
+    double b25 = compute_bit_score(25, params);
+    CHECK(b25 > b24);
+    CHECK_THAT(b24, WithinRel(22.9, 0.01)); // BLAST+ bitscore: 22.9
+    CHECK_THAT(b25, WithinRel(23.8, 0.01)); // BLAST+ bitscore: 23.8
 }

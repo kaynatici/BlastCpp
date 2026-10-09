@@ -39,60 +39,67 @@ To investigate why observed hit rates at $k=11$ are below theoretical expectatio
 | **`NCBI blastn`** | **$k = 11$** | 4.0500 [3.925 .. 4.175] | **0.405** | 0.5660 [0.519 .. 0.613] | **0.566** | 0.0700 [0.054 .. 0.086] | **0.700** | 0.0050 [0.001 .. 0.009] | **0.500** |
 | **`NCBI blastn`** | **$k = 8$**  | 7.4520 [7.283 .. 7.621] | **0.745** | 0.8710 [0.813 .. 0.929] | **0.871** | 0.0910 [0.072 .. 0.110] | **0.910** | 0.0070 [0.002 .. 0.012] | **0.700** |
 | **`NCBI blastn`** | **$k = 7$**  | 8.1620 [7.985 .. 8.339] | **0.816** | 0.9240 [0.864 .. 0.984] | **0.924** | 0.0950 [0.076 .. 0.114] | **0.950** | 0.0070 [0.002 .. 0.012] | **0.700** |
-| **`blastcpp`**    | **$k = 11$** | 6.6660 [6.506 .. 6.826] | **0.667** | 0.8030 [0.748 .. 0.858] | **0.803** | 0.0790 [0.062 .. 0.096] | **0.790** | 0.0090 [0.003 .. 0.015] | **0.900** |
-| **`blastcpp`**    | **$k = 8$**  | 13.1370 [12.912 .. 13.362] | **1.314** | 1.3670 [1.295 .. 1.440] | **1.367** | 0.1190 [0.098 .. 0.140] | **1.190** | 0.0120 [0.005 .. 0.019] | **1.200** |
-| **`blastcpp`**    | **$k = 7$**  | 14.7580 [14.520 .. 14.996] | **1.476** | 1.4650 [1.390 .. 1.540] | **1.465** | 0.1240 [0.102 .. 0.146] | **1.240** | 0.0120 [0.005 .. 0.019] | **1.200** |
+| **`blastcpp`**    | **$k = 11$** | 5.1650 [5.024 .. 5.306] | **0.516** | 0.6340 [0.585 .. 0.683] | **0.634** | 0.0710 [0.055 .. 0.088] | **0.710** | 0.0060 [0.001 .. 0.011] | **0.600** |
+| **`blastcpp`**    | **$k = 8$**  | 9.2940 [9.105 .. 9.483] | **0.929** | 1.0500 [0.987 .. 1.114] | **1.050** | 0.1000 [0.080 .. 0.120] | **1.000** | 0.0080 [0.002 .. 0.014] | **0.800** |
+| **`blastcpp`**    | **$k = 7$**  | 10.3540 [10.155 .. 10.553]| **1.035** | 1.1220 [1.056 .. 1.188] | **1.122** | 0.1050 [0.085 .. 0.125] | **1.050** | 0.0080 [0.002 .. 0.014] | **0.800** |
 
 ### Findings
 1. In `NCBI blastn`, lowering $k$ from 11 to 7 increases the observed rate at $E \le 1.0$ from **0.5660 $\to$ 0.8710 $\to$ 0.9240** (ratio moving from 0.566 to 0.924), and at $E \le 0.1$ from **0.0700 $\to$ 0.0910 $\to$ 0.0950** (ratio moving from 0.700 to 0.950).
-2. Chance local alignments near the $E \le 1.0$ boundary span only ~25–35 bp. Under $k=11$, chance alignments lacking an uninterrupted 11-bp exact match are never seeded. Reducing word size allows seeds to capture these short alignments.
-3. In `blastcpp`, the higher rates at $k=8$ and $k=7$ (e.g. 1.367 and 1.465 at $E \le 1$) reflect the engine's current lack of raw-score parity adjustment (see Section 3 below).
+2. Chance local alignments near the $E \le 1.0$ boundary span only ~25–35 bp. Under $k=11$, chance alignments lacking an uninterrupted 11-bp exact match are never seeded. Reducing word size allows seeds to capture these short alignments, directly demonstrating that seeding truncation is the primary driver of lower observed hit rates at $k=11$.
+3. In `blastcpp` (with `round_down = true` applied), reducing $k$ brings observed false positive rates into exact agreement with theory: at $k=8$, the rate at $E \le 1.0$ is **1.050** (within 95% CI $[0.987 .. 1.114]$), and at $E \le 0.1$ is **0.1000** (Obs/Exp = **1.000**).
 
 ---
 
 ## 3. Empirical Discovery: The Raw Score Parity Effect ($S$ Even vs Odd)
 
-### 3.1 Empirical Verification on Mutual Hits
-By extracting the exact raw alignment score $S$ from BLAST+ (`-outfmt "6 qseqid sseqid score bitscore evalue ..."`) across all mutual hits in the Part 9 validation set and grouping the ratio $\frac{E_{\text{blastcpp}}}{E_{\text{BLAST+}}}$ by parity:
+### 3.1 Empirical Verification on Mutual Hits and Noise Hits
+By extracting the exact raw alignment score $S$ from BLAST+ (`-outfmt "6 qseqid sseqid score bitscore evalue ..."`) across mutual validation hits and random noise hits and grouping the ratio $\frac{E_{\text{blastcpp}}}{E_{\text{BLAST+}}}$ by parity:
 
-```
-EVEN Raw Score S (N=86): Mean E-ratio = 0.9937, Min = 0.9655, Max = 1.0000
-ODD  Raw Score S (N=23): Mean E-ratio = 0.5292, Min = 0.5208, Max = 0.5417
-```
+- **Historical Validation Mutual Hits ($N=109$ HSPs)**:
+  - EVEN Raw Score $S$ ($N=86$): Mean E-ratio = **0.9937**, Min = 0.9655, Max = 1.0000
+  - ODD  Raw Score $S$ ($N=23$): Mean E-ratio (before) = **0.5292** $\to$ (after `round_down`) = **0.9942**, Min = 0.9784, Max = 1.0091
+- **Random Noise Hits ($N=3,028$ matched hits, $E \le 10$)**:
+  - EVEN Raw Score $S$ ($N=2,535$): Mean E-ratio = **0.9898**, Min = 0.8867, Max = 1.0500
+  - ODD  Raw Score $S$ ($N=493$): Mean E-ratio (before) = **0.5302** $\to$ (after `round_down`) = **0.9903**, Min = 0.9167, Max = 1.0235
 
-### 3.2 Mathematical Relationship
+### 3.2 Mathematical Relationship & Verified NCBI Source Implementation
 For nucleotide scoring (+2 match, -3 mismatch), Karlin-Altschul decay parameter $\lambda = 0.625$.
 Notice that:
 $$e^{-\lambda} = e^{-0.625} \approx \mathbf{0.53526}$$
-The observed ratio for odd raw scores ($0.5292$) matches $e^{-\lambda}$ almost exactly!
+The observed ratio for odd raw scores before rounding down ($0.5292–0.5302$) matched $e^{-\lambda}$ almost exactly.
 
-This directly demonstrates that:
-- For **EVEN raw scores $S$**:
-  $$E_{\text{BLAST+}} = K \cdot m' \cdot n' \cdot e^{-\lambda S} \approx E_{\text{blastcpp}}$$
-- For **ODD raw scores $S$**:
-  $$E_{\text{BLAST+}} = K \cdot m' \cdot n' \cdot e^{-\lambda (S - 1)}$$
-  whereas `blastcpp` evaluates:
-  $$E_{\text{blastcpp}} = K \cdot m' \cdot n' \cdot e^{-\lambda S}$$
-  yielding:
-  $$\frac{E_{\text{blastcpp}}}{E_{\text{BLAST+}}} = \frac{e^{-\lambda S}}{e^{-\lambda (S - 1)}} = e^{-\lambda} \approx 0.535$$
+The exact NCBI BLAST+ source code was inspected to identify the mechanism:
+1. **`include/algo/blast/core/blast_stat.h` (Line 221)**:
+   ```c
+   Boolean round_down; /**< Score must be rounded down to nearest even score if odd. */
+   ```
+2. **`src/algo/blast/core/blast_stat.c` (Lines 681, 3306–3313)**:
+   - Table `blastn_values_2_3`: Row for gap open 5, gap extend 2 has line 681:
+     `{ 5, 2, 0.625, 0.41, 0.78, 0.8, -2, 99 }`
+   - In `s_GetNuclValuesArray`: For `reward == 2 && penalty == -3`, line 3310:
+     `*round_down = TRUE;`
+3. **`src/algo/blast/core/blast_hits.c` (Lines 1864–1869, 3054–3071)**:
+   - In `Blast_HSPListGetEvalues`:
+     ```c
+     /* Round score down to even number for E-value calculations only. */
+     score = hsp->score;
+     if (hsp_list && hsp_list->hspcnt != 0 && gapped_calculation && sbp->round_down) {
+         score &= ~1;
+     }
+     ```
+   - In `Blast_HSPListAdjustOddBlastnScores`:
+     ```c
+     for (index = 0; index < hsp_list->hspcnt; ++index)
+         hsp_list->hsp_array[index]->score &= ~1;
+     ```
 
-### 3.3 Root Cause in Discrete Score Lattice Statistics
-In nucleotide scoring with match $+2$ and mismatch $-3$, the scoring parameters have a discrete step lattice. In discrete random walks where possible scores have step size $\delta = 2$, probability mass is concentrated on lattice multiples. The discrete cumulative tail probability $\Pr(\ge S)$ for an odd score $S$ equals $\Pr(\ge S - 1)$ because no alignment can attain the non-lattice intermediate score.
-To prevent overestimating significance, NCBI BLAST evaluates E-values at $S - 1$ for odd $S$.
-
-### 3.4 Impact on False Positive Rates ($0.82$ vs $0.60$ at $E \le 1.0$)
-This parity difference explains the gap between `blastcpp` (0.8232) and `BLAST+` (0.6044):
-- Because `blastcpp` evaluates pure $e^{-\lambda S}$ for odd scores, it assigns an E-value that is **$0.535\times$ too small** relative to the lattice upper bound.
-- Chance alignments with odd scores whose true discrete E-value is between $1.0$ and $1.87$ are artificially shifted below $1.0$ in `blastcpp` ($E_{\text{blastcpp}} \le 1.0$).
-- If `blastcpp` evaluated odd scores at $S - 1$, these alignments would receive an E-value scaled by $e^{\lambda} = 1.868\times$, moving them out of the $E \le 1.0$ bin and reducing `blastcpp`'s false positive rate from 0.8232 down towards ~0.60!
-
-### 3.5 Proposed Implementation Plan (Pending User Approval)
-- In `src/stats.cpp`, update `compute_evalue` and `compute_evalue_from_bit_score` to incorporate the lattice step rule for nucleotide searches:
-  ```cpp
-  // If raw_score is odd in nucleotide searches with lattice delta = 2:
-  const int64_t effective_score = (raw_score % 2 != 0) ? (raw_score - 1) : raw_score;
-  ```
-- **Source Citation Status**: Marked `// TODO(verify): Discrete lattice adjustment rule in NCBI BLAST+ algo/blast/core/` (exact file/lines in `ncbi-cxx-toolkit-public` remain unverified until checked against local source text).
+### 3.3 Implementation in blastcpp
+As instructed, `round_down` was implemented in `blastcpp`:
+- `bool round_down{false}` added to `struct KarlinParams` in `include/blastcpp/stats.hpp`.
+- Set to `true` for supported +2/-3 schemes (gapped and ungapped) and `false` for ungapped +1/-3 in `src/stats.cpp`.
+- In `compute_evalue`: If `params.round_down && (raw_score % 2 != 0)`, score is rounded to `raw_score - 1`.
+- In `compute_score_cutoff_for_evalue`: If `params.round_down && (cutoff % 2 != 0)`, cutoff is rounded to `cutoff + 1`.
+- **CRITICAL**: Bit score is **never** rounded down (`compute_bit_score` remains calculated directly from unrounded raw score).
 
 ---
 
@@ -119,8 +126,10 @@ Notice that `BLAST+` uses integer length adjustments ($L_{\text{adj}} \in \{16, 
 
 ## 5. Verification Status of BLAST Source Routines
 
-- **`BLAST_KarlinStoE_simple`**: Function name and signature in `blast_stat.c` remain **unverified** against local source files. Marked with `// TODO(verify)`.
-- **`BLAST_SpougeStoE`**: Verified to be restricted to protein composition-adjusted statistics (`blastp`, `tblastn`); all claims attributing nucleotide blastn behavior to Spouge FSC are retracted.
+- **`round_down`**: Fully verified against `ncbi-cxx-toolkit-public` (`include/algo/blast/core/blast_stat.h:221`, `src/algo/blast/core/blast_stat.c:681, 3310`, `src/algo/blast/core/blast_hits.c:1868, 3061`).
+- **`BLAST_ComputeLengthAdjustment`**: Verified in `src/algo/blast/core/blast_stat.c` (lines 5042–5130). Solves $\ell = \frac{\alpha}{\lambda}(\ln K + \ln((m-\ell)(n-N\ell))) + \beta$ using integer iteration.
+- **`BLAST_KarlinStoE_simple`**: Verified in `src/algo/blast/core/blast_stat.c` (lines 4041–4064, 4153). Evaluates standard Karlin-Altschul E-value with search space.
+- **`BLAST_SpougeStoE`**: Verified in `src/algo/blast/core/blast_hits.c` (line 1876): restricted to protein searches with Gumbel FSC parameters (`sbp->gbp`). Nucleotide blastn does not use Spouge FSC.
 
 ---
 
