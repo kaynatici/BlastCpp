@@ -63,6 +63,7 @@ int handle_makedb(int argc, char* argv[]) {
     std::string out_prefix;
     uint32_t word_size = 11;
     uint32_t max_occ = 0;
+    uint64_t max_vol_bases = 0;
 
     for (int i = 2; i < argc; ++i) {
         std::string_view arg = argv[i];
@@ -113,6 +114,17 @@ int handle_makedb(int argc, char* argv[]) {
                 std::cerr << "Error: invalid integer for max-occ: " << argv[i] << "\n";
                 return 1;
             }
+        } else if (arg == "--max-vol-length" || arg == "--max-volume-length" || arg == "--max-vol-size") {
+            if (i + 1 >= argc) {
+                std::cerr << "Error: " << arg << " requires an integer base count.\n";
+                return 1;
+            }
+            try {
+                max_vol_bases = std::stoull(argv[++i]);
+            } catch (const std::exception&) {
+                std::cerr << "Error: invalid integer for max-vol-length: " << argv[i] << "\n";
+                return 1;
+            }
         } else {
             std::cerr << "Error: unrecognized option '" << arg << "'. Run 'blastcpp makedb --help' for usage.\n";
             return 1;
@@ -142,27 +154,45 @@ int handle_makedb(int argc, char* argv[]) {
     try {
         const auto start_time = std::chrono::high_resolution_clock::now();
 
-        blastcpp::DatabaseIndex db_idx = blastcpp::DatabaseIndex::build_from_fasta(
-            in_path,
-            word_size,
-            max_occ
-        );
-
-        db_idx.save(out_prefix);
+        blastcpp::DatabaseIndex db_idx;
+        if (max_vol_bases > 0) {
+            db_idx = blastcpp::DatabaseIndex::build_multi_volume_from_fasta(
+                in_path,
+                out_prefix,
+                word_size,
+                max_vol_bases,
+                max_occ
+            );
+        } else {
+            db_idx = blastcpp::DatabaseIndex::build_from_fasta(
+                in_path,
+                word_size,
+                max_occ
+            );
+            db_idx.save(out_prefix);
+        }
 
         const auto end_time = std::chrono::high_resolution_clock::now();
         const std::chrono::duration<double, std::milli> elapsed = end_time - start_time;
 
-        std::filesystem::path final_path = out_prefix;
-        if (final_path.extension() != ".bidx") {
-            final_path += ".bidx";
-        }
+        if (db_idx.is_multi_volume()) {
+            std::cout << "[blastcpp makedb] Completed successfully in " << elapsed.count() << " ms.\n"
+                      << "  Volumes Created:    " << db_idx.num_volumes() << "\n"
+                      << "  Sequences Indexed:  " << db_idx.num_sequences() << "\n"
+                      << "  Total Sequence:     " << db_idx.total_length() << " bp\n"
+                      << "  Alias File:         " << (out_prefix + ".nal") << "\n";
+        } else {
+            std::filesystem::path final_path = out_prefix;
+            if (final_path.extension() != ".bidx") {
+                final_path += ".bidx";
+            }
 
-        std::cout << "[blastcpp makedb] Completed successfully in " << elapsed.count() << " ms.\n"
-                  << "  Sequences Indexed:  " << db_idx.database().num_sequences() << "\n"
-                  << "  Total Sequence:     " << db_idx.database().total_length() << " bp\n"
-                  << "  Indexed K-mers:     " << db_idx.index().num_positions() << "\n"
-                  << "  Saved File:         " << final_path.string() << "\n";
+            std::cout << "[blastcpp makedb] Completed successfully in " << elapsed.count() << " ms.\n"
+                      << "  Sequences Indexed:  " << db_idx.database().num_sequences() << "\n"
+                      << "  Total Sequence:     " << db_idx.database().total_length() << " bp\n"
+                      << "  Indexed K-mers:     " << db_idx.index().num_positions() << "\n"
+                      << "  Saved File:         " << final_path.string() << "\n";
+        }
 
         return 0;
     } catch (const std::exception& ex) {
@@ -375,6 +405,33 @@ int handle_search(int argc, char* argv[]) {
                 std::cerr << "Error: invalid integer for max expansions: " << argv[i] << "\n";
                 return 1;
             }
+        } else if (arg == "--threads" || arg == "-threads" || arg == "-num_threads" || arg == "--num-threads") {
+            if (i + 1 >= argc) {
+                std::cerr << "Error: " << arg << " requires an integer thread count.\n";
+                return 1;
+            }
+            try {
+                params.num_threads = std::stoul(argv[++i]);
+            } catch (const std::exception&) {
+                std::cerr << "Error: invalid integer for threads: " << argv[i] << "\n";
+                return 1;
+            }
+        } else if (arg == "--fast" || arg == "-fast") {
+            params.word_size = 28;
+        } else if (arg == "--task" || arg == "-task") {
+            if (i + 1 >= argc) {
+                std::cerr << "Error: " << arg << " requires a task name.\n";
+                return 1;
+            }
+            std::string t = argv[++i];
+            if (t == "megablast" || t == "fast") {
+                params.word_size = 28;
+            } else if (t == "blastn") {
+                // standard blastn
+            } else {
+                std::cerr << "Error: unsupported task '" << t << "' (supported: blastn, megablast).\n";
+                return 1;
+            }
         } else {
             std::cerr << "Error: unrecognized option '" << arg << "'. Run 'blastcpp search --help' for usage.\n";
             return 1;
@@ -401,18 +458,8 @@ int handle_search(int argc, char* argv[]) {
         blastcpp::DatabaseIndex db_idx = blastcpp::DatabaseIndex::load(db_path);
         std::vector<blastcpp::SeqRecord> query_records = blastcpp::read_fasta_file(query_path);
 
-        std::shared_ptr<const blastcpp::WordIndex> active_index;
-        if (params.word_size == db_idx.index().k()) {
-            active_index = std::shared_ptr<const blastcpp::WordIndex>(&db_idx.index(), [](const blastcpp::WordIndex*){});
-        } else {
-            auto dynamic_idx = std::make_shared<blastcpp::WordIndex>(params.word_size);
-            dynamic_idx->build(db_idx.database());
-            active_index = dynamic_idx;
-        }
-
         std::vector<blastcpp::QueryResult> results = blastcpp::search_all(
-            db_idx.database(),
-            *active_index,
+            db_idx,
             query_records,
             params
         );
@@ -423,9 +470,9 @@ int handle_search(int argc, char* argv[]) {
                 std::cerr << "Error: cannot open output file for writing: " << out_path << "\n";
                 return 1;
             }
-            blastcpp::write_results(ofs, results, db_idx.database(), out_fmt);
+            blastcpp::write_results(ofs, results, db_idx, out_fmt);
         } else {
-            blastcpp::write_results(std::cout, results, db_idx.database(), out_fmt);
+            blastcpp::write_results(std::cout, results, db_idx, out_fmt);
         }
 
         return 0;

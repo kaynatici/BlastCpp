@@ -46,6 +46,8 @@ function getStageTurkish(stage) {
         case 'ncbi_queued':     return 'NCBI Kuyruğunda Bekliyor';
         case 'ncbi_running':    return 'NCBI\'da Çalışıyor';
         case 'ncbi_fetching':   return 'NCBI Sonucu İndiriliyor';
+        case 'volume_search':  return 'Hacimler Taranıyor';
+        case 'batch_search':   return 'Toplu Sorgular Taranıyor';
         case 'complete':        return 'Tamamlandı';
         case 'error':           return 'Hata Oluştu';
         default:                return stage || 'İşleniyor';

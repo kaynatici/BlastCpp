@@ -1,0 +1,54 @@
+{
+  "lambda_phage": {
+    "name": "lambda_phage",
+    "blastcpp_makedb_time_s": 0.035498756999913894,
+    "blastcpp_makedb_rss_kb": 36608,
+    "blastcpp_idx_size_bytes": 17019821,
+    "blast_makedb_time_s": 0.10147228999994695,
+    "blast_makedb_rss_kb": 29184,
+    "blast_idx_size_bytes": 49310,
+    "blastcpp_search_time_s": 0.05671761099983996,
+    "blastcpp_search_rss_kb": 53416,
+    "blast_search_time_s": 0.05152934199986703,
+    "blast_search_rss_kb": 38012
+  },
+  "ecoli_mg1655": {
+    "name": "ecoli_mg1655",
+    "blastcpp_makedb_time_s": 0.24542782399976204,
+    "blastcpp_makedb_rss_kb": 58836,
+    "blastcpp_idx_size_bytes": 39985585,
+    "blast_makedb_time_s": 0.05160587399996075,
+    "blast_makedb_rss_kb": 34192,
+    "blast_idx_size_bytes": 1197612,
+    "blastcpp_search_time_s": 0.16142475200012996,
+    "blastcpp_search_rss_kb": 121120,
+    "blast_search_time_s": 0.026996871999926952,
+    "blast_search_rss_kb": 38320
+  },
+  "viruses": {
+    "name": "viruses",
+    "blastcpp_makedb_time_s": 0.07539410199979102,
+    "blastcpp_makedb_rss_kb": 42728,
+    "blastcpp_idx_size_bytes": 22888816,
+    "blast_makedb_time_s": 0.03025188599985995,
+    "blast_makedb_rss_kb": 29952,
+    "blast_idx_size_bytes": 350166,
+    "blastcpp_search_time_s": 0.06858949899969957,
+    "blastcpp_search_rss_kb": 70800,
+    "blast_search_time_s": 0.023171155999989423,
+    "blast_search_rss_kb": 38268
+  },
+  "ref_viruses_rep_genomes": {
+    "name": "ref_viruses_rep_genomes",
+    "blastcpp_makedb_time_s": 31.092287420000048,
+    "blastcpp_makedb_rss_kb": 3510116,
+    "blastcpp_idx_size_bytes": 2913199673,
+    "blast_makedb_time_s": 3.2242863430001307,
+    "blast_makedb_rss_kb": 35244,
+    "blast_idx_size_bytes": 148165362,
+    "blastcpp_search_time_s": 42.83399027899986,
+    "blastcpp_search_rss_kb": 8283792,
+    "blast_search_time_s": 0.3467693029997463,
+    "blast_search_rss_kb": 177488
+  }
+}

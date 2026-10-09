@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cassert>
 #include <limits>
+#include <unordered_map>
 
 namespace blastcpp {
 
@@ -534,57 +535,66 @@ void remove_overlapping_hsps(
         return;
     }
 
-    // Sort descending by score; break ties by alignment length
+    // Sort descending by score; break ties by alignment length, then coordinates for determinism
     std::stable_sort(hsps.begin(), hsps.end(), [](const Hsp& a, const Hsp& b) {
         if (a.score != b.score) {
             return a.score > b.score;
         }
         const size_t len_a = (a.query_end - a.query_start) + (a.subj_end - a.subj_start);
         const size_t len_b = (b.query_end - b.query_start) + (b.subj_end - b.subj_start);
-        return len_a > len_b;
+        if (len_a != len_b) {
+            return len_a > len_b;
+        }
+        if (a.subj_idx != b.subj_idx) return a.subj_idx < b.subj_idx;
+        if (a.query_start != b.query_start) return a.query_start < b.query_start;
+        return a.subj_start < b.subj_start;
     });
 
     std::vector<Hsp> kept;
     kept.reserve(hsps.size());
+    std::unordered_map<uint64_t, std::vector<size_t>> subject_accepted;
 
     for (const auto& cand : hsps) {
         bool redundant = false;
+        const uint64_t key = (static_cast<uint64_t>(cand.subj_idx) << 1) |
+                             (cand.strand == Strand::Plus ? 0ULL : 1ULL);
+        auto it = subject_accepted.find(key);
+        if (it != subject_accepted.end()) {
+            for (size_t acc_idx : it->second) {
+                const auto& acc = kept[acc_idx];
 
-        for (const auto& acc : kept) {
-            if (cand.strand != acc.strand || cand.subj_idx != acc.subj_idx) {
-                continue;
-            }
+                const int64_t q_overlap = std::max<int64_t>(0,
+                    std::min<int64_t>(static_cast<int64_t>(cand.query_end), static_cast<int64_t>(acc.query_end)) -
+                    std::max<int64_t>(static_cast<int64_t>(cand.query_start), static_cast<int64_t>(acc.query_start))
+                );
 
-            const int64_t q_overlap = std::max<int64_t>(0,
-                std::min<int64_t>(static_cast<int64_t>(cand.query_end), static_cast<int64_t>(acc.query_end)) -
-                std::max<int64_t>(static_cast<int64_t>(cand.query_start), static_cast<int64_t>(acc.query_start))
-            );
+                const int64_t s_overlap = std::max<int64_t>(0,
+                    std::min<int64_t>(static_cast<int64_t>(cand.subj_end), static_cast<int64_t>(acc.subj_end)) -
+                    std::max<int64_t>(static_cast<int64_t>(cand.subj_start), static_cast<int64_t>(acc.subj_start))
+                );
 
-            const int64_t s_overlap = std::max<int64_t>(0,
-                std::min<int64_t>(static_cast<int64_t>(cand.subj_end), static_cast<int64_t>(acc.subj_end)) -
-                std::max<int64_t>(static_cast<int64_t>(cand.subj_start), static_cast<int64_t>(acc.subj_start))
-            );
+                const int64_t cand_q_len = static_cast<int64_t>(cand.query_end - cand.query_start);
+                const int64_t acc_q_len = static_cast<int64_t>(acc.query_end - acc.query_start);
+                const int64_t q_min_len = std::min(cand_q_len, acc_q_len);
 
-            const int64_t cand_q_len = static_cast<int64_t>(cand.query_end - cand.query_start);
-            const int64_t acc_q_len = static_cast<int64_t>(acc.query_end - acc.query_start);
-            const int64_t q_min_len = std::min(cand_q_len, acc_q_len);
+                const int64_t cand_s_len = static_cast<int64_t>(cand.subj_end - cand.subj_start);
+                const int64_t acc_s_len = static_cast<int64_t>(acc.subj_end - acc.subj_start);
+                const int64_t s_min_len = std::min(cand_s_len, acc_s_len);
 
-            const int64_t cand_s_len = static_cast<int64_t>(cand.subj_end - cand.subj_start);
-            const int64_t acc_s_len = static_cast<int64_t>(acc.subj_end - acc.subj_start);
-            const int64_t s_min_len = std::min(cand_s_len, acc_s_len);
+                if (q_min_len > 0 && s_min_len > 0) {
+                    const double frac_q = static_cast<double>(q_overlap) / static_cast<double>(q_min_len);
+                    const double frac_s = static_cast<double>(s_overlap) / static_cast<double>(s_min_len);
 
-            if (q_min_len > 0 && s_min_len > 0) {
-                const double frac_q = static_cast<double>(q_overlap) / static_cast<double>(q_min_len);
-                const double frac_s = static_cast<double>(s_overlap) / static_cast<double>(s_min_len);
-
-                if (frac_q >= max_overlap_fraction && frac_s >= max_overlap_fraction) {
-                    redundant = true;
-                    break;
+                    if (frac_q >= max_overlap_fraction && frac_s >= max_overlap_fraction) {
+                        redundant = true;
+                        break;
+                    }
                 }
             }
         }
 
         if (!redundant) {
+            subject_accepted[key].push_back(kept.size());
             kept.push_back(cand);
         }
     }
@@ -612,15 +622,22 @@ std::vector<Hsp> extend_hsps_gapped(
         return len_a > len_b;
     });
 
+    std::unordered_map<uint64_t, std::vector<size_t>> gapped_by_subject;
+
     for (const auto& uhsp : sorted_uhsps) {
         if (uhsp.subj_idx >= db.size()) {
             continue;
         }
 
-        // Check if uhsp is already fully covered by a previously computed gapped alignment
+        const uint64_t key = (static_cast<uint64_t>(uhsp.subj_idx) << 1) |
+                             (uhsp.strand == Strand::Plus ? 0ULL : 1ULL);
+
+        // Check if uhsp is already fully covered by a previously computed gapped alignment for this subject
         bool covered = false;
-        for (const auto& acc : gapped_results) {
-            if (acc.subj_idx == uhsp.subj_idx && acc.strand == uhsp.strand) {
+        auto it = gapped_by_subject.find(key);
+        if (it != gapped_by_subject.end()) {
+            for (size_t acc_idx : it->second) {
+                const auto& acc = gapped_results[acc_idx];
                 if (uhsp.query_start >= acc.query_start && uhsp.query_end <= acc.query_end &&
                     uhsp.subj_start >= acc.subj_start && uhsp.subj_end <= acc.subj_end) {
                     const int64_t d_seed = static_cast<int64_t>(uhsp.subj_start) - static_cast<int64_t>(uhsp.query_start);
@@ -644,6 +661,7 @@ std::vector<Hsp> extend_hsps_gapped(
             gapped_opt->subj_idx = uhsp.subj_idx;
 
             if (gapped_opt->score >= options.min_score) {
+                gapped_by_subject[key].push_back(gapped_results.size());
                 gapped_results.push_back(std::move(*gapped_opt));
             }
         }

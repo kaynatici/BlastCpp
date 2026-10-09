@@ -104,6 +104,7 @@ std::vector<Hsp> run_strand_search(
     }
 
     const uint32_t k = index.k();
+    const uint32_t eff_w = std::max(params.word_size, k);
     const size_t num_hits = hits.size();
     size_t i = 0;
     std::vector<Hsp> ungapped_hsps;
@@ -130,12 +131,24 @@ std::vector<Hsp> run_strand_search(
                     continue;
                 }
 
+                if (eff_w > k) {
+                    if (hit.q_pos + eff_w > orig_query.size() ||
+                        hit.s_pos + eff_w > subject.size()) {
+                        continue;
+                    }
+                    if (!std::equal(orig_query.data() + hit.q_pos,
+                                    orig_query.data() + hit.q_pos + eff_w,
+                                    subject.data() + hit.s_pos)) {
+                        continue;
+                    }
+                }
+
                 auto hsp_opt = extend_seed_ungapped(
                     orig_query,
                     subject,
                     hit.q_pos,
                     hit.s_pos,
-                    k,
+                    eff_w,
                     params.scoring,
                     params.x_drop_ungapped,
                     strand
@@ -154,13 +167,25 @@ std::vector<Hsp> run_strand_search(
                     continue;
                 }
 
+                if (eff_w > k) {
+                    if (h1.q_pos + eff_w > orig_query.size() ||
+                        h1.s_pos + eff_w > subject.size()) {
+                        continue;
+                    }
+                    if (!std::equal(orig_query.data() + h1.q_pos,
+                                    orig_query.data() + h1.q_pos + eff_w,
+                                    subject.data() + h1.s_pos)) {
+                        continue;
+                    }
+                }
+
                 bool triggered = false;
                 for (size_t k_idx = idx + 1; k_idx < diag_end; ++k_idx) {
                     const auto& h2 = hits[k_idx];
                     if (h2.q_pos - h1.q_pos > params.window_a) {
                         break;
                     }
-                    if (h2.q_pos >= h1.q_pos + k) {
+                    if (h2.q_pos >= h1.q_pos + eff_w) {
                         triggered = true;
                         break;
                     }
@@ -172,7 +197,7 @@ std::vector<Hsp> run_strand_search(
                         subject,
                         h1.q_pos,
                         h1.s_pos,
-                        k,
+                        eff_w,
                         params.scoring,
                         params.x_drop_ungapped,
                         strand
@@ -280,7 +305,9 @@ QueryResult search(
 
     // 5. Statistical scoring (bit score and E-value)
     const auto karlin_params = get_karlin_params(params.scoring, AlignmentType::Gapped);
-    const auto eff = compute_effective_lengths(q_len, db.total_length(), db.num_sequences(), karlin_params);
+    const uint64_t total_db_len = params.db_total_length_override.value_or(db.total_length());
+    const size_t total_db_seqs = params.db_num_sequences_override.value_or(db.num_sequences());
+    const auto eff = compute_effective_lengths(q_len, total_db_len, total_db_seqs, karlin_params);
 
     std::vector<Hsp> filtered_hsps;
     filtered_hsps.reserve(collected_hsps.size());
@@ -310,9 +337,21 @@ QueryResult search(
     // 7. Build SubjectHit summaries
     result.hits.reserve(subject_groups.size());
     for (auto& [s_idx, s_hsps] : subject_groups) {
-        // Sort HSPs within subject by score descending
+        // Sort HSPs within subject by score descending, then coordinates for deterministic tie-breaking
         std::sort(s_hsps.begin(), s_hsps.end(), [](const Hsp& a, const Hsp& b) {
-            return a.score > b.score;
+            if (a.score != b.score) {
+                return a.score > b.score;
+            }
+            if (a.query_start != b.query_start) {
+                return a.query_start < b.query_start;
+            }
+            if (a.query_end != b.query_end) {
+                return a.query_end < b.query_end;
+            }
+            if (a.subj_start != b.subj_start) {
+                return a.subj_start < b.subj_start;
+            }
+            return a.subj_end < b.subj_end;
         });
 
         SubjectHit hit;
@@ -345,7 +384,7 @@ QueryResult search(
         result.hits.push_back(std::move(hit));
     }
 
-    // 8. Sort subject hits by lowest E-value ascending, then best bit score descending
+    // 8. Sort subject hits by lowest E-value ascending, then best bit score descending, total score, and subject id
     std::sort(result.hits.begin(), result.hits.end(), [](const SubjectHit& a, const SubjectHit& b) {
         if (a.lowest_evalue != b.lowest_evalue) {
             return a.lowest_evalue < b.lowest_evalue;
@@ -353,7 +392,10 @@ QueryResult search(
         if (a.best_bit_score != b.best_bit_score) {
             return a.best_bit_score > b.best_bit_score;
         }
-        return a.total_score > b.total_score;
+        if (a.total_score != b.total_score) {
+            return a.total_score > b.total_score;
+        }
+        return a.subj_id < b.subj_id;
     });
 
     // 9. Keep at most max_target_seqs
@@ -368,25 +410,129 @@ QueryResult search(
     return result;
 }
 
+QueryResult search(
+    const DatabaseIndex& db_index,
+    const SeqRecord& query_record,
+    const SearchParams& params,
+    ProgressCallback progress_cb
+) {
+    if (!db_index.is_multi_volume()) {
+        return search(db_index.database(), db_index.index(), query_record, params, progress_cb);
+    }
+
+    const size_t V = db_index.num_volumes();
+    if (V == 0) {
+        return {};
+    }
+
+    SearchParams vol_params = params;
+    vol_params.db_total_length_override = db_index.total_length();
+    vol_params.db_num_sequences_override = db_index.num_sequences();
+
+    const unsigned int hw = std::thread::hardware_concurrency();
+    const size_t default_threads = (hw > 0 ? hw : 4);
+    const size_t req_threads = (params.num_threads > 0 ? params.num_threads : default_threads);
+    const size_t num_threads = std::clamp<size_t>(req_threads, 1, params.max_threads);
+
+    std::vector<QueryResult> vol_results(V);
+
+    if (num_threads == 1 || V == 1) {
+        for (size_t v = 0; v < V; ++v) {
+            vol_results[v] = search(db_index.volumes()[v].database(), db_index.volumes()[v].index(), query_record, vol_params, nullptr);
+            if (progress_cb) {
+                progress_cb(static_cast<double>(v + 1) / static_cast<double>(V), "volume_search");
+            }
+        }
+    } else {
+        std::atomic<size_t> next_vol{0};
+        std::atomic<size_t> completed_vols{0};
+        std::mutex progress_mutex;
+        const size_t n_workers = std::min(num_threads, V);
+
+        {
+            std::vector<std::jthread> workers;
+            workers.reserve(n_workers);
+            for (size_t t = 0; t < n_workers; ++t) {
+                workers.emplace_back([&]() {
+                    while (true) {
+                        const size_t v = next_vol.fetch_add(1, std::memory_order_relaxed);
+                        if (v >= V) break;
+                        vol_results[v] = search(db_index.volumes()[v].database(), db_index.volumes()[v].index(), query_record, vol_params, nullptr);
+                        const size_t done = completed_vols.fetch_add(1, std::memory_order_relaxed) + 1;
+                        if (progress_cb) {
+                            std::lock_guard<std::mutex> lock(progress_mutex);
+                            progress_cb(static_cast<double>(done) / static_cast<double>(V), "volume_search");
+                        }
+                    }
+                });
+            }
+        } // all jthreads join here
+    }
+
+    QueryResult merged;
+    merged.query_id = query_record.id;
+    merged.query_description = query_record.description;
+    merged.query_length = query_record.codes.size();
+
+    for (auto& vr : vol_results) {
+        for (auto& hit : vr.hits) {
+            merged.hits.push_back(std::move(hit));
+        }
+    }
+
+    std::sort(merged.hits.begin(), merged.hits.end(), [](const SubjectHit& a, const SubjectHit& b) {
+        if (a.lowest_evalue != b.lowest_evalue) {
+            return a.lowest_evalue < b.lowest_evalue;
+        }
+        if (a.best_bit_score != b.best_bit_score) {
+            return a.best_bit_score > b.best_bit_score;
+        }
+        if (a.total_score != b.total_score) {
+            return a.total_score > b.total_score;
+        }
+        return a.subj_id < b.subj_id;
+    });
+
+    if (merged.hits.size() > params.max_target_seqs) {
+        merged.hits.resize(params.max_target_seqs);
+    }
+
+    if (progress_cb) {
+        progress_cb(1.00, "complete");
+    }
+
+    return merged;
+}
+
 std::vector<QueryResult> search_all(
-    const Database& db,
-    const WordIndex& index,
+    const DatabaseIndex& db_index,
     const std::vector<SeqRecord>& query_records,
     const SearchParams& params,
     ProgressCallback progress_cb
 ) {
     const size_t n = query_records.size();
-    if (n == 0) {
-        return {};
-    }
+    if (n == 0) return {};
+    if (n == 1) return {search(db_index, query_records[0], params, progress_cb)};
 
-    if (n == 1) {
-        return {search(db, index, query_records[0], params, progress_cb)};
-    }
+    const unsigned int hw = std::thread::hardware_concurrency();
+    const size_t default_threads = (hw > 0 ? hw : 4);
+    const size_t req_threads = (params.num_threads > 0 ? params.num_threads : default_threads);
+    const size_t num_threads = std::clamp<size_t>(req_threads, 1, params.max_threads);
 
     std::vector<QueryResult> results(n);
-    const unsigned int hw_threads = std::thread::hardware_concurrency();
-    const size_t num_threads = std::min<size_t>(n, hw_threads > 0 ? hw_threads : 4);
+
+    if (num_threads == 1) {
+        for (size_t i = 0; i < n; ++i) {
+            results[i] = search(db_index, query_records[i], params, nullptr);
+            if (progress_cb) {
+                progress_cb(static_cast<double>(i + 1) / static_cast<double>(n), "batch_search");
+            }
+        }
+        if (progress_cb) {
+            progress_cb(1.00, "complete");
+        }
+        return results;
+    }
 
     std::atomic<size_t> next_query{0};
     std::atomic<size_t> completed_queries{0};
@@ -394,17 +540,16 @@ std::vector<QueryResult> search_all(
 
     {
         std::vector<std::jthread> workers;
-        workers.reserve(num_threads);
+        const size_t n_workers = std::min(num_threads, n);
+        workers.reserve(n_workers);
 
-        for (size_t t = 0; t < num_threads; ++t) {
+        for (size_t t = 0; t < n_workers; ++t) {
             workers.emplace_back([&]() {
                 while (true) {
                     const size_t q_idx = next_query.fetch_add(1, std::memory_order_relaxed);
-                    if (q_idx >= n) {
-                        break;
-                    }
+                    if (q_idx >= n) break;
 
-                    results[q_idx] = search(db, index, query_records[q_idx], params, nullptr);
+                    results[q_idx] = search(db_index, query_records[q_idx], params, nullptr);
                     const size_t done = completed_queries.fetch_add(1, std::memory_order_relaxed) + 1;
 
                     if (progress_cb) {
@@ -414,13 +559,24 @@ std::vector<QueryResult> search_all(
                 }
             });
         }
-    } // all workers join here
+    } // all jthreads join here
 
     if (progress_cb) {
         progress_cb(1.0, "complete");
     }
 
     return results;
+}
+
+std::vector<QueryResult> search_all(
+    const Database& db,
+    const WordIndex& index,
+    const std::vector<SeqRecord>& query_records,
+    const SearchParams& params,
+    ProgressCallback progress_cb
+) {
+    DatabaseIndex db_idx(const_cast<Database&>(db), const_cast<WordIndex&>(index));
+    return search_all(db_idx, query_records, params, progress_cb);
 }
 
 } // namespace blastcpp

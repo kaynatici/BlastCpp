@@ -73,6 +73,13 @@ void write_results(
     OutputFormat format
 );
 
+void write_results(
+    std::ostream& os,
+    const std::vector<QueryResult>& results,
+    const DatabaseIndex& db_index,
+    OutputFormat format
+);
+
 /**
  * @brief Formats results as outfmt 6 TSV string.
  */

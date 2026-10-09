@@ -41,7 +41,7 @@ enum class StrandOption {
  * @brief Comprehensive configuration parameters for nucleotide search.
  */
 struct SearchParams {
-    uint32_t word_size{11};                         ///< Seed k-mer word size (default 11)
+    uint32_t word_size{11};                         ///< Seed k-mer word size (default 11, or 28 for fast megablast)
     ScoringScheme scoring{2, -3, 5, 2};             ///< Match reward, mismatch penalty, gap penalties
     double evalue_threshold{10.0};                  ///< Maximum Expectation value threshold (default 10)
     size_t max_target_seqs{100};                    ///< Maximum subject hits to retain per query (default 100)
@@ -56,13 +56,17 @@ struct SearchParams {
     bool dust{true};                                ///< Enable DUST low-complexity masking for seeding (default true)
     size_t max_query_length{10'000'000};            ///< Maximum allowed query sequence length
     double max_overlap_fraction{0.5};               ///< HSP deduplication overlap threshold
+    size_t num_threads{0};                          ///< Worker thread count (0 = default hardware_concurrency)
+    size_t max_threads{32};                         ///< Upper cap on worker threads
+    std::optional<uint64_t> db_total_length_override;    ///< Global database length override for multi-volume stats
+    std::optional<size_t> db_num_sequences_override;     ///< Global database sequence count override for multi-volume stats
 
     /**
      * @brief Validates all configuration parameters and throws descriptive error on invalid inputs.
      */
     void validate() const {
-        if (word_size < 7 || word_size > 13) {
-            throw std::invalid_argument("Word size must be between 7 and 13 inclusive for direct addressing (got: " + std::to_string(word_size) + ")");
+        if (word_size < 7 || (word_size > 13 && word_size != 28)) {
+            throw std::invalid_argument("Word size must be between 7 and 13 (or 28 for fast megablast mode), got: " + std::to_string(word_size));
         }
         scoring.validate();
         (void)get_karlin_params(scoring, AlignmentType::Gapped);
@@ -173,6 +177,20 @@ using ProgressCallback = std::function<void(double fraction, std::string_view st
 [[nodiscard]] std::vector<QueryResult> search_all(
     const Database& db,
     const WordIndex& index,
+    const std::vector<SeqRecord>& query_records,
+    const SearchParams& params = {},
+    ProgressCallback progress_cb = nullptr
+);
+
+[[nodiscard]] QueryResult search(
+    const DatabaseIndex& db_index,
+    const SeqRecord& query_record,
+    const SearchParams& params = {},
+    ProgressCallback progress_cb = nullptr
+);
+
+[[nodiscard]] std::vector<QueryResult> search_all(
+    const DatabaseIndex& db_index,
     const std::vector<SeqRecord>& query_records,
     const SearchParams& params = {},
     ProgressCallback progress_cb = nullptr

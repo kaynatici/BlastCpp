@@ -40,6 +40,52 @@
 - Simple, predictable memory footprint suitable for academic exploration and benchmarking.
 - Web UI and direct API integration planned for graduation demo.
 
+## Benchmarks (before)
+
+### 1. Baseline Performance Across Databases (Release -O3, Single Thread)
+
+Hardware: AMD/Intel x86_64, Ubuntu 24.04 (WSL2), 32 vCPUs, 15.0 GB RAM.  
+Compiler: GCC 13.3.0 (`-O3 -DNDEBUG -std=c++20`).  
+Matched Search Parameters:
+`word_size=11, reward=2, penalty=-3, gapopen=5, gapextend=2, dust=yes, evalue=10.0, num_threads=1, outfmt=6`.
+
+| Database | Sequences | Total Bases | Tool | Index Build (s) | Index RSS (MB) | Index Size (MB) | Search Time (s) | Search RSS (MB) |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **lambda_phage** | 1 | 48,502 bp | **blastcpp** | 0.035 s | 35.8 MB | 16.2 MB | 0.057 s | 52.2 MB |
+| | | | **BLAST+** | 0.101 s | 28.5 MB | 0.07 MB | 0.052 s | 37.1 MB |
+| **ecoli_mg1655** | 1 | 4,641,652 bp | **blastcpp** | 0.245 s | 57.5 MB | 38.1 MB | 0.161 s | 118.3 MB |
+| | | | **BLAST+** | 0.052 s | 33.4 MB | 1.18 MB | 0.027 s | 37.4 MB |
+| **viruses** | 204 | 1,245,518 bp | **blastcpp** | 0.075 s | 41.7 MB | 21.8 MB | 0.069 s | 69.1 MB |
+| | | | **BLAST+** | 0.030 s | 29.2 MB | 0.35 MB | 0.023 s | 37.4 MB |
+| **ref_viruses_rep_genomes** | 19,558 | 579,273,161 bp | **blastcpp** | 31.092 s | 3,427.8 MB | 2,778.2 MB | 42.834 s | 8,089.6 MB |
+| | | | **BLAST+** | 3.224 s | 34.4 MB | 141.3 MB | 0.347 s | 173.3 MB |
+
+*Note on memory and size*:
+- BLAST+ uses 2-bit compressed sequence encoding (`.nsq`), yielding ~141 MB index size for 579 Mb of sequence, and relies on memory-mapped disk paging (`mmap`).
+- blastcpp baseline stores 1 byte per base and contiguous 32-bit CSR offsets (`4^11 = 4,194,304` uint32 buckets, 578,854,748 position entries = 2.32 GB), resulting in a 2.78 GB `.bidx` file.
+- Without memory mapping (`mmap`), blastcpp search allocates 2.8 GB during unbuffered deserialization, driving peak RSS to 8.09 GB.
+
+### 2. Profiling Hotspots on Large Database (~600 Mb `ref_viruses_rep_genomes`)
+
+Profiling was conducted using GNU `gprof` on the Release build (`-pg -O3`) searching `query1_lambda_500bp.fasta` against `ref_viruses_rep_genomes.bidx` (total execution time sampled = 33.00 seconds):
+
+| Rank | Function | % Time | Cumulative (s) | Self (s) | Calls | Self ms/call | Bottleneck Description |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **1** | `blastcpp::remove_overlapping_hsps` | **65.30%** | 21.55 | 21.55 | 3 | 7,183.3 ms | Quadratic $O(N^2)$ candidate-vs-accepted loop scanning all subjects globally instead of per-subject buckets. |
+| **2** | `blastcpp::align_gapped_banded` | **20.97%** | 28.47 | 6.92 | 108,882 | 0.064 ms | Banded Gotoh DP grid computations across 108,882 candidate ungapped seeds. |
+| **3** | `blastcpp::extend_hsps_gapped` | **12.94%** | 32.74 | 4.27 | 2 | 2,135.0 ms | Linear scan over all previously accepted gapped hits across all subjects for duplicate seed suppression. |
+| **4** | `blastcpp::Hsp` copy constructor | **0.39%** | 32.87 | 0.13 | 217,440 | 0.0006 ms | Heap string/vector copies during HSP struct assignments. |
+| **5** | `blastcpp::search_ungapped_both_strands` | **0.18%** | 32.93 | 0.06 | 32 | 1.87 ms | Ungapped extension coordination. |
+| **6** | `blastcpp::extend_seed_ungapped` | **0.06%** | 32.95 | 0.02 | 108,912 | 0.0002 ms | Bidirectional ungapped X-drop extension from exact seed matches. |
+| **7** | `blastcpp::Database::global_to_local` | **0.03%** | 32.96 | 0.01 | 145,607 | 0.0001 ms | Binary search (`std::upper_bound`) mapping global coordinates to `(seq_idx, local_pos)`. |
+| **8** | `blastcpp::build_cigar` | **0.03%** | 32.97 | 0.01 | 108,884 | 0.0001 ms | Traceback CIGAR string generation. |
+
+#### Key Optimization Opportunities Identified:
+1. **$O(1)$ Bucketed Overlap Deduplication (`remove_overlapping_hsps`)**: Two HSPs can only overlap if they belong to the same strand and same `subj_idx`. Grouping accepted HSPs by `(strand, subj_idx)` reduces the search space from $O(N_\text{total}^2)$ to $O(N_\text{seq} \cdot M^2)$ (where $M \le 2$ HSPs per subject), eliminating ~21.5 seconds of overhead.
+2. **Subject-Indexed Duplicate Seed Suppression (`extend_hsps_gapped`)**: Only compare candidate seeds against accepted gapped alignments of the matching subject sequence.
+3. **Monotonic Cursor Coordinate Mapping (`global_to_local`)**: `WordIndex::positions` are populated in strictly increasing order of global position. Replacing repeated full-range binary searches with a monotonic cursor transforms $O(\log N_\text{seqs})$ lookups into $O(1)$ increments.
+4. **Memory Mapping (`mmap`) & Large Database Volumes**: Replace heap deserialization with zero-copy `mmap` for instant start-up and partition large databases into configurable volumes (e.g. 256 Mb) with multi-volume alias (`.nal`) support.
+
 ## Benchmarks
 ### 1. Profiling & Optimization Analysis
 #### Profiling Hotspots (Release -O3 before optimization)

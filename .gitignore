@@ -37,6 +37,7 @@ data/*.fa
 data/*.fasta
 data/*.fna
 data/*.bidx
+data/*.nal
 data/*.json
 data/*.tar.gz
 data/*.zip

@@ -1,3 +1,4 @@
+#include <unordered_set>
 #include "blastcpp/server.hpp"
 #include "blastcpp/fasta.hpp"
 #include "blastcpp/encoding.hpp"
@@ -90,8 +91,33 @@ void DatabaseRegistry::load_directory(const std::filesystem::path& dir_path) {
         return;
     }
 
+    std::unordered_set<std::string> volume_files;
+
+    // 1. Scan for .nal multi-volume alias files
+    for (const auto& entry : std::filesystem::directory_iterator(dir_path)) {
+        if (entry.is_regular_file() && entry.path().extension() == ".nal") {
+            try {
+                auto alias_opt = read_database_alias(entry.path());
+                if (alias_opt) {
+                    for (const auto& vp : alias_opt->volume_paths) {
+                        volume_files.insert(vp.filename().string());
+                    }
+                    auto db_idx = std::make_shared<DatabaseIndex>(DatabaseIndex::load(entry.path()));
+                    std::string name = entry.path().stem().string();
+                    add(name, std::move(db_idx));
+                }
+            } catch (const std::exception& e) {
+                std::cerr << "Warning: Failed to load database alias '" << entry.path() << "': " << e.what() << '\n';
+            }
+        }
+    }
+
+    // 2. Scan for standalone .bidx files
     for (const auto& entry : std::filesystem::directory_iterator(dir_path)) {
         if (entry.is_regular_file() && entry.path().extension() == ".bidx") {
+            if (volume_files.find(entry.path().filename().string()) != volume_files.end()) {
+                continue; // Part of multi-volume database, skip standalone registration
+            }
             try {
                 auto db_idx = std::make_shared<DatabaseIndex>(DatabaseIndex::load(entry.path()));
                 std::string name = entry.path().stem().string();
@@ -125,9 +151,9 @@ std::vector<DatabaseInfo> DatabaseRegistry::list() const {
         if (db_idx) {
             infos.push_back(DatabaseInfo{
                 .name = name,
-                .sequences = db_idx->database().num_sequences(),
-                .total_length = db_idx->database().total_length(),
-                .word_size = db_idx->index().k()
+                .sequences = db_idx->num_sequences(),
+                .total_length = db_idx->total_length(),
+                .word_size = db_idx->is_multi_volume() ? (db_idx->volumes().empty() ? 11 : db_idx->volumes().front().index().k()) : db_idx->index().k()
             });
         }
     }
@@ -249,19 +275,9 @@ std::string JobManager::submit_job(
                 job->stage = std::string(stage);
             };
 
-            std::shared_ptr<const WordIndex> active_index;
-            if (job->params.word_size == job->db_idx->index().k()) {
-                active_index = std::shared_ptr<const WordIndex>(job->db_idx, &job->db_idx->index());
-            } else {
-                auto dynamic_idx = std::make_shared<WordIndex>(job->params.word_size);
-                dynamic_idx->build(job->db_idx->database());
-                active_index = dynamic_idx;
-            }
-
             const auto t0 = std::chrono::steady_clock::now();
             auto results = search_all(
-                job->db_idx->database(),
-                *active_index,
+                *job->db_idx,
                 job->query_records,
                 job->params,
                 progress_cb

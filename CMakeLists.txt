@@ -120,6 +120,7 @@ if(BUILD_TESTING)
         tests/test_backend.cpp
         tests/test_ncbi_remote.cpp
         tests/test_part11c.cpp
+        tests/test_part12b.cpp
     )
 
     target_link_libraries(blastcpp_tests PRIVATE
@@ -130,6 +131,6 @@ if(BUILD_TESTING)
 
     include(CTest)
     include(Catch)
-    catch_discover_tests(blastcpp_tests)
+    catch_discover_tests(blastcpp_tests DISCOVERY_MODE PRE_TEST)
 endif()
 

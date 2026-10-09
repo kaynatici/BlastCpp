@@ -284,6 +284,35 @@ void write_json(std::ostream& os, const QueryResult& result) {
 void write_results(
     std::ostream& os,
     const std::vector<QueryResult>& results,
+    const DatabaseIndex& db_index,
+    OutputFormat format
+) {
+    if (!db_index.is_multi_volume()) {
+        write_results(os, results, db_index.database(), format);
+        return;
+    }
+    switch (format) {
+        case OutputFormat::Tsv:
+            for (const auto& res : results) {
+                write_outfmt6(os, res);
+            }
+            break;
+        case OutputFormat::Pairwise:
+            for (const auto& res : results) {
+                write_outfmt0(os, res, db_index.num_sequences(), db_index.total_length());
+            }
+            break;
+        case OutputFormat::Json:
+            for (const auto& res : results) {
+                write_json(os, res);
+            }
+            break;
+    }
+}
+
+void write_results(
+    std::ostream& os,
+    const std::vector<QueryResult>& results,
     const Database& db,
     OutputFormat format
 ) {
