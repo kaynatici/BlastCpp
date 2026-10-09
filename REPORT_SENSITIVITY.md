@@ -4,7 +4,7 @@
 **Database**: 5.0 Mb synthetic i.i.d. nucleotide genome (GC 50%, seed=42)  
 **Query Set**: 2,400 planted queries (3 lengths × 4 identity levels × 200 replicates; 50% Plus / 50% Minus strand)  
 **Ground-Truth Definition**: Detection at target database locus with correct strand and coordinate overlap $\ge 50\%$ of truth span.  
-**Statistical Scope**: This 2,400-query synthetic experiment constitutes the primary statistical evidence for alignment sensitivity and boundary precision.
+**Statistical Scope**: This 2,400-query synthetic experiment constitutes the primary statistical evidence for alignment sensitivity and boundary precision ($N=8$ significant hits in historical Part 9 validation set).
 
 ---
 
@@ -23,7 +23,7 @@
 
 ## 2. Sensitivity Benchmark Results
 
-Values indicate **Per-Cell Detection Counts** ($c / N$, $N=200$ replicates per cell), **Sensitivity Percentage**, **95% Wilson Confidence Intervals**, and **Median Coordinate Error** (bp).
+Values indicate **Per-Cell Detection Counts** ($c / N$, $N=200$ replicates per cell), **Sensitivity Percentage**, **95% Wilson Confidence Intervals**, and **Median Coordinate Error** (bp) evaluated under the primary benchmark rule (**Top-HSP $\ge 50\%$ Overlap**).
 
 | Query Length | Target %Id | `blastcpp` (Clean-Room, $k=11$) | `BLAST+ blastn` (Matched, $k=11$) | `BLAST+ megablast` (Context only, default $k=28$) |
 | :--- | :--- | :--- | :--- | :--- |
@@ -42,63 +42,92 @@ Values indicate **Per-Cell Detection Counts** ($c / N$, $N=200$ replicates per c
 
 ---
 
-## 3. Graphical Sensitivity Visualization
+## 3. Precise Sensitivity Criteria & Multi-Rule Recomputation
 
-![Sensitivity Curves](REPORT_SENSITIVITY.svg)
+Depending on the operational definition of hit detection, sensitivity numbers vary on fragmented alignments:
 
----
+### Evaluated Criteria
+1. **Primary Benchmark Rule (Top-HSP $\ge 50\%$ Overlap)**:
+   The single highest-scoring HSP (`top_hits[qid]`) must align with the correct strand and have coordinate intersection $\ge 50\%$ with the planted truth span.
+2. **Rule (a) Any-HSP $\ge 50\%$ Overlap**:
+   At least one reported HSP for the query on the correct strand has coordinate intersection $\ge 50\%$ with the truth span.
+3. **Rule (b) Union-of-HSPs Coverage $\ge 50\%$**:
+   The merged union of all reported HSPs for the query on the correct strand covers $\ge 50\%$ of the planted truth span.
 
-## 4. Technical Analysis & Investigation of Misses
+### Recomputed Detection Table for Divergent Cells ($80\%$ Identity, $N=200$ Each)
 
-### 4.1 Diagnosis of High-Divergence Misses (80% Identity)
-
-#### Case A: 100 bp / 80% Identity (11 Misses in Both Tools)
-Both `blastcpp` and `BLAST+ blastn` missed the exact same 11 queries (`189 / 200` found):
-- **Missed Query IDs**: `sens_L100_ID80_R002_Plus`, `R013_Minus`, `R015_Minus`, `R025_Minus`, `R070_Plus`, `R079_Minus`, `R081_Minus`, `R108_Plus`, `R152_Plus`, `R158_Plus`, `R163_Minus`.
-- **Longest Exact Match Analysis**: Computing the longest contiguous exact substring shared between the query and the planted target locus in the database reveals that **in all 11 misses, the longest exact match is $< 11$ bp** (nine queries have max 10 bp, two queries have max 9 bp).
-- **Conclusion**: Because both tools require an exact contiguous 11-mer match ($k=11$) to initiate a seed hit, it is mathematically impossible for either tool to detect these 11 queries under $k=11$. The sensitivity limitation in this cell is purely driven by $k$-mer word-size thresholding.
-
-#### Case B: 300 bp / 80% Identity (1 Miss in blastcpp: 199 vs 200)
-- **Missed Query ID**: `sens_L300_ID80_R169_Minus` (Truth: `4056676..4056975`, span 300 bp).
-- **Longest Exact Match**: 21 bp (plenty of seeds available).
-- **Alignment Analysis**:
-  - `blastcpp` did **not** fail to find the locus. Instead, due to multiple substitutions and an indel cluster, the 300 bp region was partitioned into two adjacent HSPs:
-    - HSP 1 (top hit): `4056677..4056812` (span 136 bp, overlap = 45.3% of truth, bit score 149.2).
-    - HSP 2: `4056820..4056975` (span 156 bp, overlap = 52.0% of truth, bit score 124.8).
-  - Together, the two HSPs cover `4056677..4056975` (292 bp, 97.3% total coverage of the planted copy).
-  - However, the benchmark evaluates the single highest-scoring HSP (`top_hits[qid]`). The top hit covered 45.3% (falling just below the 50.0% benchmark threshold).
-  - In contrast, NCBI `blastn` bridged across the internal mismatch/gap cluster to produce a single merged 299 bp HSP (bit score 267.0).
-
-#### Case C: 1000 bp / 80% Identity (5 Misses in blastcpp: 195 vs 200)
-- **Missed Query IDs**: `sens_L1000_ID80_R015_Minus`, `R051_Minus`, `R075_Minus`, `R081_Minus`, `R115_Minus`.
-- **Longest Exact Match Analysis**:
-  - `R015_Minus`: 28 bp
-  - `R051_Minus`: 37 bp
-  - `R075_Minus`: 19 bp
-  - `R081_Minus`: 20 bp
-  - `R115_Minus`: 27 bp
-  - In all 5 queries, longest exact match is $\ge 19$ bp (all well above $k=11$).
-- **Alignment Analysis**:
-  - `blastcpp` seeded and aligned each planted copy, but partitioned the 1000 bp sequence into 2 to 5 separate HSPs across the ~200 mutations and ~20 indels:
-    - `R015_Minus`: Top HSP overlap $= 49.4\%$ (span 494 bp, bits 446.7); 2nd HSP overlap $= 54.4\%$ (bits 434.1). Total coverage: 81.0%.
-    - `R051_Minus`: Top HSP overlap $= 49.9\%$ (span 499 bp, bits 475.6); other HSPs 27.1% and 24.6%. Total coverage: 100.0%.
-    - `R075_Minus`: Top HSP overlap $= 33.9\%$ (span 339 bp, bits 287.1); split into 5 HSPs. Total coverage: 99.7%.
-    - `R081_Minus`: Top HSP overlap $= 48.8\%$ (span 488 bp, bits 469.3); 2nd HSP overlap $= 50.0\%$ (bits 398.0). Total coverage: 99.5%.
-    - `R115_Minus`: Top HSP overlap $= 49.2\%$ (span 492 bp, bits 487.3); split into 3 HSPs. Total coverage: 99.8%.
-  - In all 5 cases, the query sequence was 81% to 100% recovered across multiple HSPs, but the single highest-scoring HSP alone covered 49.4%, 49.9%, 33.9%, 48.8%, and 49.2% (falling marginally short of the 50.0% cutoff).
-  - The root cause of HSP partitioning is the combination of banded Gotoh DP width ($W=32$) and X-drop termination across dense mutation blocks. NCBI `blastn` employs wider heuristic bands and composite HSP chaining to emit single full-length alignments.
+| Query Cell | Rule Description | Detection Count ($c/N$) | Sensitivity (%) | 95% Wilson Confidence Interval | Missed Query IDs |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **100 bp / 80%** | **Top-HSP $\ge 50\%$** | 189 / 200 | 94.5% | [90.4–96.9%] | 11 queries (longest exact match $< 11$ bp) |
+| **100 bp / 80%** | **Rule (a) Any-HSP $\ge 50\%$** | 189 / 200 | 94.5% | [90.4–96.9%] | 11 queries |
+| **100 bp / 80%** | **Rule (b) Union-of-HSPs $\ge 50\%$**| 189 / 200 | 94.5% | [90.4–96.9%] | 11 queries |
+| **300 bp / 80%** | **Top-HSP $\ge 50\%$** | 199 / 200 | 99.5% | [97.2–99.9%] | `sens_L300_ID80_R169_Minus` |
+| **300 bp / 80%** | **Rule (a) Any-HSP $\ge 50\%$** | **200 / 200** | **100.0%** | **[98.1–100.0%]** | None (`R169` 2nd HSP has 52.0% overlap) |
+| **300 bp / 80%** | **Rule (b) Union-of-HSPs $\ge 50\%$**| **200 / 200** | **100.0%** | **[98.1–100.0%]** | None (`R169` union coverage: 97.3%) |
+| **1000 bp / 80%**| **Top-HSP $\ge 50\%$** | 195 / 200 | 97.5% | [94.3–98.9%] | `R015`, `R051`, `R075`, `R081`, `R115` |
+| **100 bp / 80%** | **Rule (a) Any-HSP $\ge 50\%$** | **197 / 200** | **98.5%** | **[95.7–99.5%]** | `R051`, `R075`, `R115` (`R015` 54.4%, `R081` 50.0% found) |
+| **1000 bp / 80%**| **Rule (b) Union-of-HSPs $\ge 50\%$**| **200 / 200** | **100.0%** | **[98.1–100.0%]** | None (all 5 queries have 81.0%–100.0% coverage) |
 
 ---
 
-## 5. Architectural Differences Summary
+## 4. Fragmentation Analysis of the 6 Fragmented Replicates
 
-1. **Seeding Strategy**: `blastcpp` employs exact contiguous $k$-mer direct addressing ($k=11$, SingleHit). NCBI BLAST+ supports two-hit window scanning and discontiguous seed templates (`dc-megablast`) that enhance sensitivity on divergent sequences.
-2. **Ungapped X-Dropoff ($X_u=20$)**: In highly mutated regions with consecutive mismatches, ungapped extension terminates when the score drops by $X_u$ below the maximum seen.
-3. **Banded Gapped Dynamic Programming ($W=32$)**: Gotoh banded DP is restricted to half-bandwidth $W=32$. When multiple indels accumulate a net diagonal displacement exceeding 32 bp, alignments terminate at the band edge.
+### 4.1 Detailed Junction and Diagonal Analysis
+
+For the 6 replicates partitioned into multiple HSPs under $k=11$ at 80% identity:
+
+1. **`sens_L300_ID80_R169_Minus`** (Truth: `4056676..4056975`, span 300 bp):
+   - **HSP 1**: Query `[1..155]` | Sbjct `[4056975..4056820]` (span 156 bp, overlap **52.0%**, bits 124.8, diagonal $S_{\text{diag}} = 4056976$).
+   - **HSP 2** (ranked top by bits): Query `[163..299]` | Sbjct `[4056812..4056677]` (span 136 bp, overlap **45.3%**, bits 149.2, diagonal $S_{\text{diag}} = 4056975$).
+   - **Junction**: Query gap $= 7$ bp, Subject gap $= 7$ bp. Diagonal shift $\Delta \text{diag} = -1$ bp.
+   - **Union Coverage**: 292 bp / 300 bp (**97.3%**).
+
+2. **`sens_L1000_ID80_R015_Minus`** (Truth: `789595..790594`, span 1000 bp):
+   - **HSP 1**: Query `[189..722]` | Sbjct `[790405..789862]` (span 544 bp, overlap **54.4%**, bits 434.1, diagonal $S_{\text{diag}} = 790594$).
+   - **HSP 2** (ranked top by bits): Query `[500..992]` | Sbjct `[790088..789595]` (span 494 bp, overlap **49.4%**, bits 446.7, diagonal $S_{\text{diag}} = 790588$).
+   - **Junction**: Overlapping coordinates (query overlap 223 bp, subject overlap 227 bp). Diagonal shift $\Delta \text{diag} = -6$ bp.
+   - **Union Coverage**: 810 bp / 1000 bp (**81.0%**).
+
+3. **`sens_L1000_ID80_R051_Minus`** (Truth: `3633127..3634126`, span 1000 bp):
+   - **HSP 1** (top): Query `[1..501]` | Sbjct `[3634126..3633628]` (span 499 bp, overlap **49.9%**, bits 475.6, $S_{\text{diag}} = 3634127$).
+   - **HSP 2**: Query `[537..804]` | Sbjct `[3633590..3633320]` (span 271 bp, overlap **27.1%**, bits 245.6, $S_{\text{diag}} = 3634127$).
+   - **HSP 3**: Query `[751..1000]` | Sbjct `[3633372..3633127]` (span 246 bp, overlap **24.6%**, bits 203.3, $S_{\text{diag}} = 3634123$).
+   - **Junction 1-2**: Query gap $= 35$ bp, Subject gap $= 37$ bp. $\Delta \text{diag} = 0$ bp.
+   - **Junction 2-3**: Overlapping coordinates (query overlap 54 bp). $\Delta \text{diag} = -4$ bp.
+   - **Union Coverage**: 1000 bp / 1000 bp (**100.0%**).
+
+4. **`sens_L1000_ID80_R075_Minus`** (Truth: `4896938..4897937`, span 1000 bp):
+   - Partitioned into 5 HSPs: Query `[4..236]` (overlap 23.5%), `[153..428]` (overlap 28.0%), `[349..686]` (top HSP: overlap **33.9%**, bits 287.1), `[601..883]` (overlap 28.0%), `[772..1000]` (overlap 22.6%).
+   - **Junctions**: Adjacent HSPs overlap by 80–112 bp. Diagonal shifts across all 4 junctions: $\Delta \text{diag} \in \{+1, -4, 0, 0\}$ bp.
+   - **Union Coverage**: 997 bp / 1000 bp (**99.7%**).
+
+5. **`sens_L1000_ID80_R081_Minus`** (Truth: `2988944..2989943`, span 1000 bp):
+   - **HSP 1**: Query `[1..500]` | Sbjct `[2989943..2989444]` (span 500 bp, overlap **50.0%**, bits 398.0, $S_{\text{diag}} = 2989944$).
+   - **HSP 2** (top): Query `[508..993]` | Sbjct `[2989436..2988949]` (span 488 bp, overlap **48.8%**, bits 469.3, $S_{\text{diag}} = 2989944$).
+   - **Junction**: Query gap $= 7$ bp, Subject gap $= 7$ bp. $\Delta \text{diag} = 0$ bp.
+   - **Union Coverage**: 995 bp / 1000 bp (**99.5%**).
+
+6. **`sens_L1000_ID80_R115_Minus`** (Truth: `1779448..1780447`, span 1000 bp):
+   - Partitioned into 3 HSPs: Query `[1..284]` (overlap 28.3%), `[215..548]` (overlap 33.4%), `[508..996]` (top: overlap **49.2%**, bits 487.3).
+   - **Junctions**: Overlaps of 70 bp and 41 bp. Diagonal shifts: $\Delta \text{diag} \in \{+1, 0\}$ bp.
+   - **Union Coverage**: 998 bp / 1000 bp (**99.8%**).
+
+### 4.2 Why Gapped Extension Stopped Between Adjacent HSPs
+1. **Diagonal Band Co-Linearity**: Across all 6 replicates, adjacent HSPs lie strictly within $-6 \le \Delta \text{diag} \le +1$ bp (well within the Gotoh DP half-bandwidth $W = 32$). The band width itself was not the limiting factor.
+2. **X-Dropoff Score Barrier ($X_g=30$)**: In sequences with 20% divergence, localized clusters of 5–8 consecutive mismatches (costing $-3$ each = $-15$ to $-24$) combined with indel opening/extension ($-5 - 2k$) cause the running cumulative score to drop by more than $X_g = 30$ below the local maximum. Gapped dynamic programming terminates immediately upon reaching the X-dropoff boundary.
+3. **Absence of HSP Chaining**: NCBI BLAST+ bridges across these high-penalty clusters using a post-alignment HSP chaining module (`Blast_HSPChain` / composite HSP generation). `blastcpp` currently emits HSPs independently without chaining, which explains why they appear as separate records.
+
+### 4.3 Proposed Solution (Proposal Only — Not Implemented)
+- **Colinear HSP Chaining Step**: Add a post-extension DAG chaining pass:
+  Given a set of same-strand HSPs for a query against a database sequence:
+  1. Filter colinear pairs satisfying $q_{\text{start}, i+1} > q_{\text{start}, i}$ and $s_{\text{start}, i+1} > s_{\text{start}, i}$ (or reversed for Minus strand).
+  2. Verify that diagonal displacement $|\Delta \text{diag}| \le W$.
+  3. Score composite chains using a connection penalty proportional to the gap distance. If composite score exceeds the individual HSP scores, merge them into a single chained HSP.
+- **Current Status**: Documented as a known limitation of the SingleHit engine under severe divergence (80% identity).
 
 ---
 
-## 6. See Also
-- [`REPORT_VALIDATION.md`](REPORT_VALIDATION.md) – Per-HSP coordinate and bit-score concordance against NCBI BLAST+ on phage and bacterial genomes ($N=8$ significant hits).
+## 5. See Also
+- [`REPORT_VALIDATION.md`](REPORT_VALIDATION.md) – Per-HSP coordinate and bit-score concordance against NCBI BLAST+ on biological sequences ($N=8$ significant hits).
 - [`REPORT_CALIBRATION.md`](REPORT_CALIBRATION.md) – Karlin-Altschul E-value calibration and empirical false-positive validation.
 - [`REPORT_BACKENDS.md`](REPORT_BACKENDS.md) – Multi-backend architecture and runtime benchmarking.

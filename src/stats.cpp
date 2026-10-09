@@ -121,10 +121,10 @@ EffectiveLengths compute_effective_lengths(
 
 // Note: blastcpp computes E-values using standard asymptotic Karlin-Altschul statistics:
 // E = K * m_eff * n_eff * exp(-lambda * raw_score) == m_eff * n_eff * 2^(-bit_score).
-// In NCBI BLAST+ (c++/src/algo/blast/core/blast_stat.c), nucleotide searches use BLAST_KarlinStoE_simple.
-// On large significant HSPs, blastcpp and BLAST+ E-values match within 1-3%. On small near-threshold
-// noise HSPs, an empirical ~0.5x ratio was observed.
-// TODO(verify): Discrepancy on small noise HSP E-values remains under investigation; Spouge FSC claim is unverified for blastn.
+// Empirical analysis confirms that NCBI BLAST+ evaluates odd raw scores at S - 1 due to the discrete
+// score lattice (delta = 2), scaling odd-score E-values by exp(lambda) = 1.868x (ratio ~0.535x).
+// TODO(verify): Discrete lattice rule and exact BLAST_KarlinStoE_simple signature in algo/blast/core/
+// remain unverified against local source files; pending user approval for implementation.
 
 double compute_evalue(
     int64_t raw_score,

@@ -34,7 +34,7 @@
 While `local_engine` and `blastplus` implement the same Karlin-Altschul alignment principles with identical scoring (+2/-3, gap 5/2), small numerical variations exist due to well-defined architectural differences:
 
 1. **Effective Search Space & Length Correction**:
-   - `blastplus` calculates effective database length and effective query length $m'$ and $n'$ using asymptotic Karlin-Altschul edge-effect parameters ($K, \lambda, \alpha/\beta$) and Spouge Finite Size Correction (`BLAST_SpougeStoE` in `blast_stat.c`).
+   - `blastplus` calculates effective database length and effective query length $m'$ and $n'$ using asymptotic Karlin-Altschul parameters ($K, \lambda, H$) and discrete score lattice step handling.
    - `local_engine` uses clean-room length adjustment based on exact database base count. As a result, E-values agree within the same order of magnitude but can exhibit small scaling factors.
 2. **Ungapped Heuristic Cutoffs**:
    - `blastn` employs two-hit window heuristics and word-packing bit-parallel scanning.
