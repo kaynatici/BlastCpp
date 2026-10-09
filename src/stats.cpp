@@ -121,9 +121,10 @@ EffectiveLengths compute_effective_lengths(
 
 // Note: blastcpp computes E-values using standard asymptotic Karlin-Altschul statistics:
 // E = K * m_eff * n_eff * exp(-lambda * raw_score) == m_eff * n_eff * 2^(-bit_score).
-// NCBI BLAST+ (blast_stat.c) implements BLAST_SpougeStoE with Spouge (1989/1994) Finite Size
-// Correction (FSC), resulting in ~1.8-2.0x higher E-values for finite sequences of length 100-600 bp.
-// TODO(verify): Source: NCBI BLAST+ c++/src/algo/blast/core/blast_stat.c BLAST_SpougeStoE and Spouge (1989) J. Appl. Prob. 26:254-269
+// In NCBI BLAST+ (c++/src/algo/blast/core/blast_stat.c), nucleotide searches use BLAST_KarlinStoE_simple.
+// On large significant HSPs, blastcpp and BLAST+ E-values match within 1-3%. On small near-threshold
+// noise HSPs, an empirical ~0.5x ratio was observed.
+// TODO(verify): Discrepancy on small noise HSP E-values remains under investigation; Spouge FSC claim is unverified for blastn.
 
 double compute_evalue(
     int64_t raw_score,

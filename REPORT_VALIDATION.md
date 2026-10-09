@@ -6,11 +6,16 @@ This report validates the accuracy, statistical scoring concordance, coordinate 
 
 | Evaluation Set | Target Hits (blastcpp / blastn) | Mutual Hits | Mean Coordinate Overlap | Mean % Identity Diff | Mean Bit Score Ratio |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Significant Hits ($E \le 10^{-5}$)** | 8 / 8 | 8 | **100.00%** | **0.002%** | **1.0022** |
-| **Noise / Short Hits ($E > 10^{-5}$)** | 26 / 26 | 26 | 88.46% | 1.006% | 1.0000 |
-| **All Combined Hits** | 130 / 109 | 34 | 91.18% | 0.770% (max: 14.12%) | 1.0005 ($\pm$0.02) |
+| **Significant Hits ($E \le 10^{-5}$)** ($N=8$) | 8 / 8 | 8 | **100.00%** | **0.002%** | **1.0022** |
+| **Noise / Short Hits ($E > 10^{-5}$)** ($N=26$) | 26 / 26 | 26 | 88.46% | 1.006% | 1.0000 |
+| **All Combined Hits** ($N=34$) | 130 / 109 | 34 | 91.18% | 0.770% (max: 14.12%) | 1.0005 ($\pm$0.02) |
 
 **Execution Wall Time**: blastcpp: 47.3 ms | NCBI blastn: 31.5 ms (0.67x speedup ratio).
+
+> [!NOTE]
+> The significant-hit evaluation set in this historical benchmark comprises **$N=8$** homologous regions planted in phage and bacterial genomes ($E \le 10^{-5}$). The extensive **2,400-query ground-truth benchmark** reported in [`REPORT_SENSITIVITY.md`](REPORT_SENSITIVITY.md) serves as the primary statistical evidence for alignment sensitivity and coordinate accuracy across varying lengths and divergence levels.
+
+---
 
 ## 2. Test Configuration & Parameters
 
@@ -21,6 +26,8 @@ To ensure identical search conditions, the exact same alignment and scoring para
 - **Expectation Value E-Threshold**: $E \le 10.0$
 - **Low-Complexity Masking**: Disabled for direct comparison (`-dust no` / `--dust false`)
 - **Search Strands**: Both Plus and Minus strands
+
+---
 
 ## 3. Detailed Per-Query Hit Concordance
 
@@ -61,15 +68,44 @@ To ensure identical search conditions, the exact same alignment and scoring para
 | `planted_q20_100pct_plus` | Minus | 14001..13990 | 14001..13990 | 100.0% | 100.00% | 100.00% | 22.9 | 22.9 | 2.30e+00 | 2.30e+00 |
 | `planted_q20_100pct_plus` | Plus | 27504..27516 | 27504..27516 | 100.0% | 100.00% | 100.00% | 24.7 | 24.7 | 6.70e-01 | 6.61e-01 |
 
-## 4. Discussion of Architectural Differences
+---
+
+## 4. Analysis of Previously Truncated Cases (Part 12a Task 1 Verification)
+
+Prior to the iterative window extension implemented in Part 12a Task 1, long alignments were bounded by fixed flanking margins (100 bp), causing artificial termination at window edges on large homologous regions:
+1. **`planted_q02_98pct_minus`** (800 bp planted region):
+   - **Before Fix**: blastcpp truncated to `9354..8782` (bit score 955 bits, missing 227 bp).
+   - **After Fix**: Recovered full span `9581..8782` (bit score 1364.6 bits vs BLAST+ 1364.0 bits). Overlap: **100.0%**, coordinate error: **0 bp**.
+2. **`planted_q10_95pct_plus`** (400 bp planted region):
+   - **1-Based Coordinates**: `5427..5826` (inclusive span $= 5826 - 5427 + 1 = \mathbf{400}$ bases). Both BLAST+ and blastcpp start at 5427 and end at 5826. First 60 aligned columns are identical:
+     ```
+     Query  1     ACACAAATGTTGGATAGTGTTGCCTGCCCTTCAATCCAT-CATGACATAGTGAAGCGTAG  59
+                  |||||||||||||||||||||||||| |||||||||||| | |||||||||||||| |||
+     Sbjct  5427  ACACAAATGTTGGATAGTGTTGCCTGTCCTTCAATCCATCCCTGACATAGTGAAGCCTAG  5486
+     ```
+   - Bit score: 621.6 bits (blastcpp) vs 621.0 bits (BLAST+). Coordinate error vs BLAST+: **0 bp**; coordinate error vs truth (`5427..5826`): **0 bp**.
+3. **`planted_q15_90pct_plus`** (250 bp planted region, truth start 12091..12340):
+   - **1-Based Coordinates**: Both BLAST+ and blastcpp report `12092..12340` (inclusive span $= 12340 - 12092 + 1 = \mathbf{249}$ bases).
+   - First aligned block:
+     ```
+     Query  2      CATGCCTTAAGAATAGTCCGCTGGTTGGTCCCTTCCTATTAGACTGCCTGGGGGACGAGC  61
+                   || |||||||||| |||| |||||||||| ||||||||||||| |||||||||| |||||
+     Sbjct  12092  CAGGCCTTAAGAAAAGTCGGCTGGTTGGTTCCTTCCTATTAGATTGCCTGGGGGTCGAGC  12151
+     ```
+   - In both engines, local alignment trims Query base 1 as an unaligned leading mismatch. Consequently, coordinate error vs BLAST+ is **0 bp**, while coordinate error vs truth start (12091) is **1 bp** due to terminal local alignment trimming.
+
+---
+
+## 5. Discussion of Architectural Differences
 
 1. **Seeding Strategy**: `blastcpp` implements clean-room CSR counting-sort direct addressing ($7 \le k \le 13$) with configurable single-hit and two-hit ungapped extension rules (`HitRule::SingleHit` and `HitRule::TwoHit`). All validation benchmarks reported in this document were executed under the engine's default single-hit strategy (`hit_rule = HitRule::SingleHit`, $k=11$), whereas NCBI BLAST+ supports multi-volume memory-mapped indices, two-hit heuristic window scanning, and discontiguous seed templates (`megablast` / `dc-megablast`).
 2. **Coordinate Formatting**: `blastcpp` strictly matches BLAST `outfmt 6` coordinate conventions, correctly representing Minus-strand subject coordinates ($s_{\text{start}} > s_{\text{end}}$).
-3. **Statistical Scoring**: Both engines compute bit scores and E-values using Karlin-Altschul parameters ($\lambda = 0.625, K = 0.41$). Minor E-value differences arise from database-wide length adjustment $n' = n - N_{\text{seqs}} \cdot l$ versus NCBI's per-sequence localized adjustments.
+3. **Statistical Scoring**: Both engines compute bit scores and E-values using Karlin-Altschul parameters ($\lambda = 0.625, K = 0.41$). Effective search spaces agree within 0.5%–2.8% on standard queries.
 4. **Memory Model**: `blastcpp` loads database sequences into contiguous in-memory byte vectors with zero per-hit dynamic allocations during seeding.
 
-## 5. See Also
-- [`REPORT_SENSITIVITY.md`](REPORT_SENSITIVITY.md) – Ground-truth sensitivity benchmark across 2,400 planted queries.
+---
+
+## 6. See Also
+- [`REPORT_SENSITIVITY.md`](REPORT_SENSITIVITY.md) – Ground-truth sensitivity benchmark across 2,400 planted queries (primary statistical evidence).
 - [`REPORT_CALIBRATION.md`](REPORT_CALIBRATION.md) – Karlin-Altschul E-value calibration and empirical false-positive validation.
 - [`REPORT_BACKENDS.md`](REPORT_BACKENDS.md) – Multi-backend architecture and runtime comparison.
-
