@@ -651,6 +651,7 @@ JobStatusInfo LocalEngineBackend::poll(const JobHandle& handle) {
         std::lock_guard<std::mutex> lk(job->job_mutex);
         info.stage = job->stage;
         info.error_message = job->error_message;
+        info.search_time_ms = job->search_time_ms;
     }
     return info;
 }
@@ -680,6 +681,7 @@ SearchResult LocalEngineBackend::fetch(const JobHandle& handle) {
     res.results = job->results;
     res.db_name = job->db_name;
     res.params = job->params;
+    res.search_time_ms = job->search_time_ms;
     if (job->db_idx) {
         res.db_num_sequences = job->db_idx->database().num_sequences();
         res.db_total_length = job->db_idx->database().total_length();
@@ -934,7 +936,10 @@ void BlastPlusBackend::process_job(std::shared_ptr<BlastPlusJob> job) {
         "-num_threads", std::to_string(config_.num_threads > 0 ? config_.num_threads : 2)
     };
 
+    const auto start_proc_time = std::chrono::steady_clock::now();
     auto res = run_subprocess(args, config_.timeout_seconds);
+    const auto end_proc_time = std::chrono::steady_clock::now();
+    const double search_time_ms = std::chrono::duration<double, std::milli>(end_proc_time - start_proc_time).count();
 
     if (res.timed_out) {
         std::lock_guard<std::mutex> lk(job->job_mutex);
@@ -968,8 +973,10 @@ void BlastPlusBackend::process_job(std::shared_ptr<BlastPlusJob> job) {
 
     try {
         auto parsed_result = parse_outfmt15_json(res.stdout_str, job->db_name, job->params);
+        parsed_result.search_time_ms = search_time_ms;
         std::lock_guard<std::mutex> lk(job->job_mutex);
         job->result = std::move(parsed_result);
+        job->search_time_ms = search_time_ms;
         job->progress.store(100);
         job->stage = "complete";
         job->status.store(JobStatus::Done);
@@ -1145,6 +1152,7 @@ JobStatusInfo BlastPlusBackend::poll(const JobHandle& handle) {
         std::lock_guard<std::mutex> lk(job->job_mutex);
         info.stage = job->stage;
         info.error_message = job->error_message;
+        info.search_time_ms = job->search_time_ms;
     }
     return info;
 }

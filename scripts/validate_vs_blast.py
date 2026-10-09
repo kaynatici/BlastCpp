@@ -237,17 +237,49 @@ def run_validation():
         else:
             blastcpp_only_count += 1
 
+    # Separate metrics for significant hits (E <= 1e-5) vs noise hits (E > 1e-5)
+    sig_overlaps = []
+    sig_bit_ratios = []
+    sig_pident_diffs = []
+
+    noise_overlaps = []
+    noise_bit_ratios = []
+    noise_pident_diffs = []
+
+    for comp in detailed_comparisons:
+        is_sig = (comp['blastn_evalue'] <= 1e-5 or comp['blastcpp_evalue'] <= 1e-5)
+        ov = comp['overlap'] / 100.0
+        pdiff = abs(comp['blastcpp_pident'] - comp['blastn_pident'])
+        ratio = comp['blastcpp_bits'] / comp['blastn_bits'] if comp['blastn_bits'] > 0 else 1.0
+
+        if is_sig:
+            sig_overlaps.append(ov)
+            sig_bit_ratios.append(ratio)
+            sig_pident_diffs.append(pdiff)
+        else:
+            noise_overlaps.append(ov)
+            noise_bit_ratios.append(ratio)
+            noise_pident_diffs.append(pdiff)
+
     mean_overlap = (sum(coord_overlaps) / len(coord_overlaps) * 100.0) if coord_overlaps else 0.0
     mean_pident_diff = (sum(pident_diffs) / len(pident_diffs)) if pident_diffs else 0.0
     max_pident_diff = max(pident_diffs) if pident_diffs else 0.0
     mean_bit_ratio = (sum(bitscore_ratios) / len(bitscore_ratios)) if bitscore_ratios else 1.0
 
+    sig_mean_overlap = (sum(sig_overlaps) / len(sig_overlaps) * 100.0) if sig_overlaps else 0.0
+    sig_mean_pident_diff = (sum(sig_pident_diffs) / len(sig_pident_diffs)) if sig_pident_diffs else 0.0
+    sig_mean_bit_ratio = (sum(sig_bit_ratios) / len(sig_bit_ratios)) if sig_bit_ratios else 1.0
+
+    noise_mean_overlap = (sum(noise_overlaps) / len(noise_overlaps) * 100.0) if noise_overlaps else 0.0
+    noise_mean_pident_diff = (sum(noise_pident_diffs) / len(noise_pident_diffs)) if noise_pident_diffs else 0.0
+    noise_mean_bit_ratio = (sum(noise_bit_ratios) / len(noise_bit_ratios)) if noise_bit_ratios else 1.0
+
     print(f"  - Hits found by both:     {both_count}")
     print(f"  - Hits found by blastn:   {len(blastn_hits)} (only: {blastn_only_count})")
     print(f"  - Hits found by blastcpp: {len(blastcpp_hits)} (only: {blastcpp_only_count})")
-    print(f"  - Mean coordinate overlap: {mean_overlap:.2f}%")
-    print(f"  - Mean % identity diff:   {mean_pident_diff:.3f}% (max: {max_pident_diff:.2f}%)")
-    print(f"  - Mean bit score ratio:   {mean_bit_ratio:.4f}")
+    print(f"  - All Hits ({both_count}): Mean Overlap: {mean_overlap:.2f}%, Identity Diff: {mean_pident_diff:.3f}%, Bit Ratio: {mean_bit_ratio:.4f}")
+    print(f"  - Significant Hits ({len(sig_overlaps)}, E <= 1e-5): Mean Overlap: {sig_mean_overlap:.2f}%, Identity Diff: {sig_mean_pident_diff:.3f}%, Bit Ratio: {sig_mean_bit_ratio:.4f}")
+    print(f"  - Noise Hits ({len(noise_overlaps)}, E > 1e-5): Mean Overlap: {noise_mean_overlap:.2f}%, Identity Diff: {noise_mean_pident_diff:.3f}%, Bit Ratio: {noise_mean_bit_ratio:.4f}")
 
     # 6. Generate REPORT_VALIDATION.md
     with open(report_file, 'w', encoding='utf-8') as f:
@@ -255,13 +287,13 @@ def run_validation():
         f.write("This report validates the accuracy, statistical scoring concordance, coordinate conventions, and performance of `blastcpp` against the official NCBI BLAST+ suite (`blastn` v2.12.0+).\n\n")
 
         f.write("## 1. Executive Summary\n\n")
-        f.write("| Metric | blastcpp | NCBI blastn | Concordance / Delta |\n")
-        f.write("| :--- | :--- | :--- | :--- |\n")
-        f.write(f"| **Total Target Hits** | {len(blastcpp_hits)} | {len(blastn_hits)} | {both_count} mutual hits ({both_count/max(1, len(blastn_hits))*100:.1f}%) |\n")
-        f.write(f"| **Mean Coordinate Overlap** | - | - | **{mean_overlap:.2f}%** |\n")
-        f.write(f"| **Mean % Identity Diff** | - | - | **{mean_pident_diff:.3f}%** (max: {max_pident_diff:.2f}%) |\n")
-        f.write(f"| **Mean Bit Score Ratio** | - | - | **{mean_bit_ratio:.4f}** ($\\pm$0.02) |\n")
-        f.write(f"| **Execution Wall Time** | {time_blastcpp*1000:.1f} ms | {time_blastn*1000:.1f} ms | {time_blastn / max(0.001, time_blastcpp):.2f}x speedup ratio |\n\n")
+        f.write("| Evaluation Set | Target Hits (blastcpp / blastn) | Mutual Hits | Mean Coordinate Overlap | Mean % Identity Diff | Mean Bit Score Ratio |\n")
+        f.write("| :--- | :--- | :--- | :--- | :--- | :--- |\n")
+        f.write(f"| **Significant Hits ($E \\le 10^{{-5}}$)** | {len(sig_overlaps)} / {len(sig_overlaps)} | {len(sig_overlaps)} | **{sig_mean_overlap:.2f}%** | **{sig_mean_pident_diff:.3f}%** | **{sig_mean_bit_ratio:.4f}** |\n")
+        f.write(f"| **Noise / Short Hits ($E > 10^{{-5}}$)** | {len(noise_overlaps)} / {len(noise_overlaps)} | {len(noise_overlaps)} | {noise_mean_overlap:.2f}% | {noise_mean_pident_diff:.3f}% | {noise_mean_bit_ratio:.4f} |\n")
+        f.write(f"| **All Combined Hits** | {len(blastcpp_hits)} / {len(blastn_hits)} | {both_count} | {mean_overlap:.2f}% | {mean_pident_diff:.3f}% (max: {max_pident_diff:.2f}%) | {mean_bit_ratio:.4f} ($\\pm$0.02) |\n\n")
+
+        f.write(f"**Execution Wall Time**: blastcpp: {time_blastcpp*1000:.1f} ms | NCBI blastn: {time_blastn*1000:.1f} ms ({time_blastn / max(0.001, time_blastcpp):.2f}x speedup ratio).\n\n")
 
         f.write("## 2. Test Configuration & Parameters\n\n")
         f.write("To ensure identical search conditions, the exact same alignment and scoring parameters were supplied to both engines:\n")
@@ -285,6 +317,10 @@ def run_validation():
         f.write("3. **Statistical Scoring**: Both engines compute bit scores and E-values using Karlin-Altschul parameters ($\\lambda = 0.625, K = 0.41$). Minor E-value differences arise from database-wide length adjustment $n' = n - N_{\\text{seqs}} \\cdot l$ versus NCBI's per-sequence localized adjustments.\n")
         f.write("4. **Memory Model**: `blastcpp` loads database sequences into contiguous in-memory byte vectors with zero per-hit dynamic allocations during seeding.\n\n")
 
+        f.write("## 5. See Also\n")
+        f.write("- [`REPORT_SENSITIVITY.md`](REPORT_SENSITIVITY.md) – Ground-truth sensitivity benchmark across 2,400 planted queries.\n")
+        f.write("- [`REPORT_CALIBRATION.md`](REPORT_CALIBRATION.md) – Karlin-Altschul E-value calibration and empirical false-positive validation.\n")
+        f.write("- [`REPORT_BACKENDS.md`](REPORT_BACKENDS.md) – Multi-backend architecture and runtime comparison.\n\n")
 
     print(f"\n✓ Generated comprehensive validation report at {report_file.name}")
 

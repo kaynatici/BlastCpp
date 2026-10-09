@@ -77,6 +77,7 @@ private:
         std::string stage{"queued"};
         std::string error_message;
         std::atomic<bool> cancelled{false};
+        double search_time_ms{0.0};
 
         std::string db_name;
         std::vector<SeqRecord> query_records;

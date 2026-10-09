@@ -48,6 +48,8 @@ struct SearchParams {
     int32_t x_drop_ungapped{20};                    ///< Ungapped X-dropoff threshold (default 20)
     int32_t band_width{32};                         ///< Gapped alignment band half-width W (default 32)
     int32_t flank{100};                             ///< Window flanking bases around seed HSP (default 100)
+    int32_t max_flank{1000};                        ///< Maximum flank allowed during dynamic expansion (default 1000)
+    int32_t max_expansions{3};                      ///< Maximum dynamic expansion attempts per seed (default 3)
     HitRule hit_rule{HitRule::SingleHit};           ///< Seeding extension strategy (SingleHit / TwoHit)
     uint32_t window_a{40};                          ///< Window A for two-hit seeding rule (default 40)
     StrandOption strand{StrandOption::Both};        ///< Strands to search (Both, Plus, Minus)
@@ -78,6 +80,12 @@ struct SearchParams {
         }
         if (flank < 0) {
             throw std::invalid_argument("Flank cannot be negative");
+        }
+        if (max_flank < flank) {
+            throw std::invalid_argument("max_flank cannot be less than flank");
+        }
+        if (max_expansions < 0) {
+            throw std::invalid_argument("max_expansions cannot be negative");
         }
         if (max_query_length == 0) {
             throw std::invalid_argument("max_query_length must be at least 1");

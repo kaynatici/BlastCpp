@@ -91,6 +91,7 @@ struct Job {
     std::atomic<int> progress{0}; // 0 - 100
     std::string stage{"queued"};
     std::string error_message;
+    double search_time_ms{0.0};
 
     std::string db_name;
     std::vector<SeqRecord> query_records;

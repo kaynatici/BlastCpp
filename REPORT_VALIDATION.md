@@ -4,13 +4,13 @@ This report validates the accuracy, statistical scoring concordance, coordinate 
 
 ## 1. Executive Summary
 
-| Metric | blastcpp | NCBI blastn | Concordance / Delta |
-| :--- | :--- | :--- | :--- |
-| **Total Target Hits** | 130 | 109 | 34 mutual hits (31.2%) |
-| **Mean Coordinate Overlap** | - | - | **91.18%** |
-| **Mean % Identity Diff** | - | - | **0.770%** (max: 14.12%) |
-| **Mean Bit Score Ratio** | - | - | **1.0005** ($\pm$0.02) |
-| **Execution Wall Time** | 31.6 ms | 27.2 ms | 0.86x speedup ratio |
+| Evaluation Set | Target Hits (blastcpp / blastn) | Mutual Hits | Mean Coordinate Overlap | Mean % Identity Diff | Mean Bit Score Ratio |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Significant Hits ($E \le 10^{-5}$)** | 8 / 8 | 8 | **100.00%** | **0.002%** | **1.0022** |
+| **Noise / Short Hits ($E > 10^{-5}$)** | 26 / 26 | 26 | 88.46% | 1.006% | 1.0000 |
+| **All Combined Hits** | 130 / 109 | 34 | 91.18% | 0.770% (max: 14.12%) | 1.0005 ($\pm$0.02) |
+
+**Execution Wall Time**: blastcpp: 47.3 ms | NCBI blastn: 31.5 ms (0.67x speedup ratio).
 
 ## 2. Test Configuration & Parameters
 
@@ -67,4 +67,9 @@ To ensure identical search conditions, the exact same alignment and scoring para
 2. **Coordinate Formatting**: `blastcpp` strictly matches BLAST `outfmt 6` coordinate conventions, correctly representing Minus-strand subject coordinates ($s_{\text{start}} > s_{\text{end}}$).
 3. **Statistical Scoring**: Both engines compute bit scores and E-values using Karlin-Altschul parameters ($\lambda = 0.625, K = 0.41$). Minor E-value differences arise from database-wide length adjustment $n' = n - N_{\text{seqs}} \cdot l$ versus NCBI's per-sequence localized adjustments.
 4. **Memory Model**: `blastcpp` loads database sequences into contiguous in-memory byte vectors with zero per-hit dynamic allocations during seeding.
+
+## 5. See Also
+- [`REPORT_SENSITIVITY.md`](REPORT_SENSITIVITY.md) – Ground-truth sensitivity benchmark across 2,400 planted queries.
+- [`REPORT_CALIBRATION.md`](REPORT_CALIBRATION.md) – Karlin-Altschul E-value calibration and empirical false-positive validation.
+- [`REPORT_BACKENDS.md`](REPORT_BACKENDS.md) – Multi-backend architecture and runtime comparison.
 

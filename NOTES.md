@@ -606,3 +606,11 @@ Bu bölüm, `blastcpp` çekirdek motorunun (`local_engine`) doğrulanmış tekni
    - Geri izleme (traceback) veya hizalama pik noktasının alt pencere sol (`curr_i == 0 && q_start > 0` veya `curr_j == 0 && s_start > 0`) ya da sağ (`best_i == m && q_end < query.size()` veya `best_j == n && s_end < subject.size()`) kenarına dayandığı tespit edildiğinde, pencere kontrollü adımlarla ($100 \rightarrow 250 \rightarrow 500 \rightarrow 1000\text{ bp}$, $\text{max\_expansions}=3$, $\text{max\_flank}=1000$) dinamik olarak genişletilir.
    - Pencere kenarına dayanmayan hizalamalarda bit düzeyinde birebir aynı çıktılar korunur.
    - Genişletilmiş bir boşluklu hizalama başka bir tohumun aralığını tamamen kapsıyorsa, o tohum için yinelenen bantlı DP hesabı atlanır (`duplicate seed suppression`); bu sayede hem çalışma süresi optimize edilir hem de NCBI BLAST+ ile koordinat örtüşmesi %89,40'tan %91,18'e yükselirken bit skoru oranı 1.0005'e ulaşır.
+
+### Multi-Backend Comparison Benchmarks (Part 11c)
+
+| Query | local_engine Hits | blastplus Hits | Jaccard Concordance | Top Hit Identity |
+| :--- | :--- | :--- | :--- | :--- |
+| `query1_lambda_500bp` | 1 | 1 | 100.0% | 100.0% |
+| `query2_ecoli_500bp` | 1 | 1 | 100.0% | 100.0% |
+| `query3_lambda_mut90_500bp` | 1 | 1 | 100.0% | 90.0% |

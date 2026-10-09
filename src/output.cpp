@@ -370,6 +370,9 @@ std::string format_json(
 std::string format_json(const SearchResult& result) {
     nlohmann::json root;
     root["backend"] = result.backend;
+    if (result.search_time_ms > 0.0) {
+        root["search_time_ms"] = result.search_time_ms;
+    }
     root["database"] = {
         {"name", result.db_name},
         {"num_sequences", result.db_num_sequences},

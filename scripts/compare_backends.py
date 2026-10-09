@@ -202,14 +202,14 @@ def submit_blast_job(api_url, query_fasta, db_name, backend_name, params=None):
         return res["job_id"]
 
 
-def poll_job_until_done(api_url, job_id, timeout_seconds=600, poll_interval=1.0):
-    start_t = time.time()
+def poll_job_until_done(api_url, job_id, timeout_seconds=600, poll_interval=0.02):
+    start_t = time.perf_counter()
     queue_time = 0.0
     initial_rtoe = None
     rid = None
 
     while True:
-        elapsed = time.time() - start_t
+        elapsed = time.perf_counter() - start_t
         if elapsed > timeout_seconds:
             return {"status": "timeout", "error": f"Zaman aşımı ({timeout_seconds} saniye)", "duration_s": elapsed}
 
@@ -229,9 +229,12 @@ def poll_job_until_done(api_url, job_id, timeout_seconds=600, poll_interval=1.0)
                     queue_time = elapsed
 
                 if status == "done":
+                    search_time_ms = data.get("search_time_ms", 0.0)
                     return {
                         "status": "done",
-                        "duration_s": elapsed,
+                        "duration_s": (search_time_ms / 1000.0) if search_time_ms > 0 else elapsed,
+                        "search_time_ms": search_time_ms,
+                        "wall_elapsed_s": elapsed,
                         "queue_time_s": queue_time,
                         "rtoe": initial_rtoe,
                         "rid": rid
@@ -245,7 +248,7 @@ def poll_job_until_done(api_url, job_id, timeout_seconds=600, poll_interval=1.0)
                         "rtoe": initial_rtoe,
                         "rid": rid
                     }
-        except Exception as e:
+        except Exception:
             pass
 
         time.sleep(poll_interval)
@@ -388,7 +391,7 @@ def main():
                 poll_res = poll_job_until_done(
                     args.api_url, job_id,
                     timeout_seconds=args.timeout,
-                    poll_interval=0.05 if args.fake else 1.0
+                    poll_interval=0.01 if not args.fake else 0.005
                 )
 
                 if poll_res["status"] == "done":
@@ -400,6 +403,8 @@ def main():
                     per_backend_results[b_name] = {
                         "status": "done",
                         "duration_s": poll_res["duration_s"],
+                        "search_time_ms": poll_res.get("search_time_ms", 0.0),
+                        "wall_elapsed_s": poll_res.get("wall_elapsed_s", poll_res["duration_s"]),
                         "queue_time_s": poll_res.get("queue_time_s", 0.0),
                         "rtoe": poll_res.get("rtoe"),
                         "rid": poll_res.get("rid"),
@@ -456,7 +461,7 @@ def generate_markdown_report(output_file, results_data, backends):
     md.append("---\n")
 
     md.append("## 1. Executive Summary\n")
-    md.append("| Query | Engine | Target DB | Hits Found | Top Subject | % Identity | Bit Score | E-value | Wall Time |")
+    md.append("| Query | Engine | Target DB | Hits Found | Top Subject | % Identity | Bit Score | E-value | Search Time |")
     md.append("| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |")
 
     for q in results_data:
@@ -465,7 +470,10 @@ def generate_markdown_report(output_file, results_data, backends):
             res = q["backends"].get(b_name, {})
             st = res.get("status")
             if st == "done":
-                dur = f"{res['duration_s']:.2f} s"
+                if res.get("search_time_ms") and res["search_time_ms"] > 0:
+                    dur = f"{res['search_time_ms']:.1f} ms"
+                else:
+                    dur = f"{res['duration_s']:.2f} s"
                 if b_name == "ncbi_remote" and res.get("queue_time_s"):
                     dur += f" (kuyruk: {res['queue_time_s']:.1f} s)"
                 md.append(f"| `{qid}` | `{b_name}` | - | {res['hits_count']} | `{res['top_hit_id']}` | {res['top_hit_pident']:.1f}% | {res['top_hit_bit_score']:.1f} | {res['top_hit_evalue']:.2e} | {dur} |")
@@ -478,7 +486,7 @@ def generate_markdown_report(output_file, results_data, backends):
     md.append("\n---\n")
 
     # 2. Concordance Metrics (local_engine vs blastplus)
-    md.append("## 2. Concordance & Agreement: `local_engine` vs `blastplus`\n")
+    md.append("## 2. Agreement on a small self-hit test set (3 queries, 1 hit each): `local_engine` vs `blastplus`\n")
     md.append("| Query | Hit-Set Jaccard | Mutual Hits | Mean Coord Overlap | Bit Score Ratio | Mean %Id Diff |")
     md.append("| :--- | :--- | :--- | :--- | :--- | :--- |")
 
@@ -505,14 +513,14 @@ def generate_markdown_report(output_file, results_data, backends):
     md.append(r"""While `local_engine` and `blastplus` implement the same Karlin-Altschul alignment principles with identical scoring (+2/-3, gap 5/2), small numerical variations exist due to well-defined architectural differences:
 
 1. **Effective Search Space & Length Correction**:
-   - `blastplus` calculates effective database length and effective query length $m'$ and $n'$ using asymptotic Karlin-Altschul edge-effect parameters ($K, \lambda, \alpha/\beta$).
+   - `blastplus` calculates effective database length and effective query length $m'$ and $n'$ using asymptotic Karlin-Altschul edge-effect parameters ($K, \lambda, \alpha/\beta$) and Spouge Finite Size Correction (`BLAST_SpougeStoE` in `blast_stat.c`).
    - `local_engine` uses clean-room length adjustment based on exact database base count. As a result, E-values agree within the same order of magnitude but can exhibit small scaling factors.
 2. **Ungapped Heuristic Cutoffs**:
    - `blastn` employs two-hit window heuristics and word-packing bit-parallel scanning.
-   - `local_engine` utilizes direct hash index lookup with an ungapped X-drop threshold before banded dynamic programming extension.
+   - `local_engine` defaults to SingleHit extension (`SearchParams::hit_rule = HitRule::SingleHit`) with direct CSR index lookup and an ungapped X-drop threshold before banded dynamic programming extension (two-hit rule is also configurable via `HitRule::TwoHit`).
 3. **Traceback and Banded Gapping**:
-   - `local_engine` computes global-in-band Myers DP alignment over the seed neighborhood.
-   - `blastn` employs a greedy DP heuristic (GreedyAlign) for nucleotide tasks.
+   - `local_engine` executes banded affine-gap dynamic programming (Gotoh $H, E, F$ recurrences with half-bandwidth $W=32$) around seed diagonals inside a dynamically expandable subwindow.
+   - `blastn` with affine gap penalties (existence 5, extension 2) uses banded dynamic programming with X-dropoff extension (GreedyAlign is used only for non-affine/megablast scoring).
 4. **Database Differences (NCBI Remote vs Local)**:
    - `local_engine` and `blastplus` query identical local `.bidx` / `.nsq` volumes (`lambda_phage` and `ecoli_mg1655`).
    - `ncbi_remote` queries live NCBI GenBank partitions (`nt`, `ref_viruses_rep_genomes`), where database releases reflect the latest NCBI updates.
@@ -528,7 +536,10 @@ def generate_markdown_report(output_file, results_data, backends):
 | `query2_ecoli_500bp` | E. coli MG1655 (1-500) | Whole E. coli benchmark | Validates scalability and indexing on large bacterial chromosomes (~4.7 Mb). |
 | `query3_lambda_mut90_500bp` | Phage lambda mut90 (seed 42) | `planted_q04_90pct_minus` | Evaluates sensitivity on mutated sequences with ~10% single-base divergence. |
 
-*See also*: [`REPORT_VALIDATION.md`](REPORT_VALIDATION.md) for detailed per-HSP coordinate concordance on planted synthetic queries.
+## 5. See Also
+- [`REPORT_VALIDATION.md`](REPORT_VALIDATION.md) – Per-HSP coordinate and bit-score concordance against NCBI BLAST+ on phage and bacterial genomes.
+- [`REPORT_SENSITIVITY.md`](REPORT_SENSITIVITY.md) – Ground-truth sensitivity benchmark across 2,400 planted queries.
+- [`REPORT_CALIBRATION.md`](REPORT_CALIBRATION.md) – Karlin-Altschul E-value calibration and empirical false-positive validation.
 """)
 
     with open(output_file, "w", encoding="utf-8") as f:

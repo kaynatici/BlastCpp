@@ -48,6 +48,7 @@ struct JobStatusInfo {
     std::string rid;
     int rtoe{0};
     std::string web_url;
+    double search_time_ms{0.0};
 };
 
 /**
@@ -61,6 +62,7 @@ struct SearchResult {
     size_t db_total_length{0};
     SearchParams params;
     std::string raw_outfmt6;
+    double search_time_ms{0.0};
 };
 
 using JobHandle = std::string;

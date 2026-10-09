@@ -52,6 +52,9 @@ void print_search_help() {
               << "  --penalty, --mismatch <N> Mismatch penalty (default: -3)\n"
               << "  --gapopen, --gap-open <N> Gap open penalty (default: 5)\n"
               << "  --gapextend, --gap-extend <N> Gap extension penalty (default: 2)\n"
+              << "  --flank <N>               Initial window flanking bases (default: 100)\n"
+              << "  --max-flank <N>           Maximum flank for dynamic expansion (default: 1000)\n"
+              << "  --max-expansions <N>      Max window expansion attempts (default: 3, 0=fixed flank)\n"
               << "  --help, -h                Show this help message\n";
 }
 
@@ -337,6 +340,39 @@ int handle_search(int argc, char* argv[]) {
                 params.scoring.gap_extend = std::stoi(argv[++i]);
             } catch (const std::exception&) {
                 std::cerr << "Error: invalid integer for gap extension penalty: " << argv[i] << "\n";
+                return 1;
+            }
+        } else if (arg == "--flank") {
+            if (i + 1 >= argc) {
+                std::cerr << "Error: " << arg << " requires an integer flank size.\n";
+                return 1;
+            }
+            try {
+                params.flank = std::stoi(argv[++i]);
+            } catch (const std::exception&) {
+                std::cerr << "Error: invalid integer for flank: " << argv[i] << "\n";
+                return 1;
+            }
+        } else if (arg == "--max-flank") {
+            if (i + 1 >= argc) {
+                std::cerr << "Error: " << arg << " requires an integer max flank size.\n";
+                return 1;
+            }
+            try {
+                params.max_flank = std::stoi(argv[++i]);
+            } catch (const std::exception&) {
+                std::cerr << "Error: invalid integer for max flank: " << argv[i] << "\n";
+                return 1;
+            }
+        } else if (arg == "--max-expansions") {
+            if (i + 1 >= argc) {
+                std::cerr << "Error: " << arg << " requires an integer count.\n";
+                return 1;
+            }
+            try {
+                params.max_expansions = std::stoi(argv[++i]);
+            } catch (const std::exception&) {
+                std::cerr << "Error: invalid integer for max expansions: " << argv[i] << "\n";
                 return 1;
             }
         } else {

@@ -258,6 +258,7 @@ std::string JobManager::submit_job(
                 active_index = dynamic_idx;
             }
 
+            const auto t0 = std::chrono::steady_clock::now();
             auto results = search_all(
                 job->db_idx->database(),
                 *active_index,
@@ -265,10 +266,13 @@ std::string JobManager::submit_job(
                 job->params,
                 progress_cb
             );
+            const auto t1 = std::chrono::steady_clock::now();
+            const double search_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
 
             {
                 std::lock_guard<std::mutex> lk(job->job_mutex);
                 job->results = std::move(results);
+                job->search_time_ms = search_ms;
                 job->progress.store(100);
                 job->stage = "complete";
                 job->status.store(JobStatus::Done);
@@ -834,6 +838,9 @@ void BlastServer::setup_routes() {
             }
             if (!info.web_url.empty()) {
                 resp["web_url"] = info.web_url;
+            }
+            if (info.search_time_ms > 0.0) {
+                resp["search_time_ms"] = info.search_time_ms;
             }
             if (info.status == JobStatus::Error) {
                 resp["error"] = info.error_message;

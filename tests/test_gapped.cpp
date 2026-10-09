@@ -612,3 +612,119 @@ TEST_CASE("Gapped: Dynamic flank expansion on 3kb sequence with indels every 100
     CHECK(major_extended[0].score > 5000);
 }
 
+TEST_CASE("Gapped: Regression test for planted 1500bp region with 3-5% divergence and indels", "[gapped][regression]") {
+    // Deterministic random seed
+    std::mt19937_64 rng(54321);
+    const char bases[] = {'A', 'C', 'G', 'T'};
+
+    // 1. Generate subject sequence of 2500 bp with 1500 bp homologous core [500..2000)
+    std::string subject_str;
+    subject_str.reserve(2500);
+    for (size_t i = 0; i < 2500; ++i) {
+        subject_str.push_back(bases[rng() % 4]);
+    }
+
+    const size_t truth_subj_start = 500;
+    const size_t truth_subj_end = 2000;
+    std::string core_target = subject_str.substr(truth_subj_start, truth_subj_end - truth_subj_start);
+
+    // 2. Mutate core to create query with 3-5% divergence (substitutions + indels)
+    struct Indel {
+        size_t pos;
+        bool is_ins;
+        size_t len;
+    };
+    std::vector<Indel> indels = {
+        {250, true, 3},   // +3 ins in query
+        {550, false, 3},  // -3 del in query (relative to subject)
+        {850, true, 2},   // +2 ins
+        {1150, false, 2}, // -2 del
+        {1350, true, 3}   // +3 ins
+    };
+
+    std::string query_str;
+    size_t s_pos = 0;
+    size_t indel_idx = 0;
+
+    while (s_pos < core_target.size()) {
+        if (indel_idx < indels.size() && s_pos == indels[indel_idx].pos) {
+            const auto& ind = indels[indel_idx++];
+            if (ind.is_ins) {
+                for (size_t k = 0; k < ind.len; ++k) {
+                    query_str.push_back(bases[rng() % 4]);
+                }
+                query_str.push_back(core_target[s_pos++]);
+            } else {
+                s_pos += ind.len;
+            }
+        } else {
+            char b = core_target[s_pos++];
+            // ~4% substitution rate
+            if ((rng() % 100) < 4) {
+                query_str.push_back(bases[(rng() % 3 + 1 + (b == 'A' ? 0 : b == 'C' ? 1 : b == 'G' ? 2 : 3)) % 4]);
+            } else {
+                query_str.push_back(b);
+            }
+        }
+    }
+
+    const size_t truth_query_start = 0;
+    const size_t truth_query_end = query_str.size();
+
+    // 3. Compute reference Smith-Waterman O(m*n) score
+    ScoringScheme scoring(2, -3, 5, 2);
+    auto q_codes = encode(query_str);
+    auto s_codes = encode(subject_str);
+    auto ref_hsp = reference_smith_waterman(q_codes, s_codes, scoring);
+
+    REQUIRE(ref_hsp.has_value());
+    REQUIRE(ref_hsp->score > 2000);
+
+    // 4. Build database and index
+    Database db({SeqRecord{"subj_target", "planted 1500bp core", s_codes}});
+    WordIndex index(11, 0);
+    index.build(db);
+
+    ExtensionOptions ungapped_opts;
+    ungapped_opts.seeding.hit_rule = HitRule::SingleHit;
+    ungapped_opts.min_score = 20;
+
+    // 5. Search with Dynamic Flank Expansion (new behavior)
+    GappedOptions dynamic_opts;
+    dynamic_opts.band_width = 32;
+    dynamic_opts.flank = 100;
+    dynamic_opts.max_flank = 2000;
+    dynamic_opts.max_expansions = 4;
+    dynamic_opts.min_score = 40;
+
+    auto dynamic_hsps = search_gapped(q_codes, db, index, ungapped_opts, dynamic_opts);
+    REQUIRE_FALSE(dynamic_hsps.empty());
+
+    // Best HSP must recover the 1500 bp region end-to-end
+    const auto& best_hsp = dynamic_hsps[0];
+    CHECK(std::abs(static_cast<int64_t>(best_hsp.query_start) - static_cast<int64_t>(truth_query_start)) <= 5);
+    CHECK(std::abs(static_cast<int64_t>(best_hsp.query_end) - static_cast<int64_t>(truth_query_end)) <= 5);
+    CHECK(std::abs(static_cast<int64_t>(best_hsp.subj_start) - static_cast<int64_t>(truth_subj_start)) <= 5);
+    CHECK(std::abs(static_cast<int64_t>(best_hsp.subj_end) - static_cast<int64_t>(truth_subj_end)) <= 5);
+
+    // Score must be >= 98% of reference SW score
+    CHECK(best_hsp.score >= static_cast<int64_t>(0.98 * ref_hsp->score));
+
+    // 6. Search with Fixed Flank (old behavior: max_expansions = 0, flank = 100)
+    GappedOptions fixed_opts;
+    fixed_opts.band_width = 32;
+    fixed_opts.flank = 100;
+    fixed_opts.max_flank = 100;
+    fixed_opts.max_expansions = 0;
+    fixed_opts.min_score = 40;
+
+    auto fixed_hsps = search_gapped(q_codes, db, index, ungapped_opts, fixed_opts);
+    REQUIRE_FALSE(fixed_hsps.empty());
+    const auto& fixed_hsp = fixed_hsps[0];
+
+    // Under fixed flank = 100, the alignment is prematurely truncated at window boundary
+    CHECK(fixed_hsp.score < best_hsp.score);
+    CHECK((fixed_hsp.query_end - fixed_hsp.query_start) < (truth_query_end - 200));
+}
+
+

@@ -92,6 +92,8 @@ std::vector<Hsp> run_strand_search(
     gapped_opts.scoring = params.scoring;
     gapped_opts.band_width = params.band_width;
     gapped_opts.flank = params.flank;
+    gapped_opts.max_flank = params.max_flank;
+    gapped_opts.max_expansions = params.max_expansions;
     gapped_opts.min_score = 0;
     gapped_opts.max_overlap_fraction = params.max_overlap_fraction;
 

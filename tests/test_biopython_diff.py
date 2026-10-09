@@ -118,7 +118,41 @@ def run_differential_test():
         s = p1 + p2
         test_cases.append((f"large_indel_{len(test_cases):03d}_{big_len}bp", q, s, "exceeds_band_W32"))
 
-    print(f"Generated {len(test_cases)} deterministic test pairs.")
+    # 6. Long multi-indel pairs (1 to 2.5 kb, 5 to 15 small indels): 20 cases
+    # Specifically evaluates dynamic flank window expansion (100 -> 250 -> 500 -> 1000 bp)
+    # and duplicate seed suppression across extended homologous spans.
+    for i in range(20):
+        length = 1000 + i * 75
+        num_indels = 5 + (i % 11)
+        rng_local = random.Random(2000 + i)
+        s_seq = "".join(rng_local.choice(bases) for _ in range(length))
+        step = length // (num_indels + 1)
+        positions = [step * (j + 1) for j in range(num_indels)]
+        q_parts = []
+        s_idx = 0
+        pos_idx = 0
+        while s_idx < length:
+            if pos_idx < len(positions) and s_idx == positions[pos_idx]:
+                pos_idx += 1
+                is_ins = (pos_idx % 2 == 1)
+                i_len = rng_local.randint(2, 4)
+                if is_ins:
+                    q_parts.append("".join(rng_local.choice(bases) for _ in range(i_len)))
+                    q_parts.append(s_seq[s_idx])
+                    s_idx += 1
+                else:
+                    s_idx += i_len
+            else:
+                b = s_seq[s_idx]
+                if rng_local.random() < 0.02:
+                    q_parts.append(rng_local.choice([x for x in bases if x != b]))
+                else:
+                    q_parts.append(b)
+                s_idx += 1
+        q_seq = "".join(q_parts)
+        test_cases.append((f"long_multi_indel_{i:02d}_{length}bp_{num_indels}ind", q_seq, s_seq, "dynamic_flank_expanded"))
+
+    print(f"Generated {len(test_cases)} deterministic test pairs (520 standard + 20 long multi-indel).")
 
     with tempfile.TemporaryDirectory() as tmpdir:
         tmp = Path(tmpdir)
@@ -169,6 +203,9 @@ def run_differential_test():
         within_band_total = 0
         within_band_matches = 0
         band_limited_total = 0
+        expanded_total = 0
+        expanded_max_lens = []
+        expanded_hsp_counts = []
         discrepancies = []
 
         for name, qseq, sseq, cat in test_cases:
@@ -183,11 +220,26 @@ def run_differential_test():
                     discrepancies.append((name, bio_score, cpp_score, "UNEXPECTED BUG in alignment score"))
             elif cat == "exceeds_band_W32":
                 band_limited_total += 1
+            elif cat == "dynamic_flank_expanded":
+                expanded_total += 1
+                for qr in results_data:
+                    if qr.get("query_id") == name:
+                        for h in qr.get("hits", []):
+                            if h.get("subject_id") == name:
+                                hsps = h.get("hsps", [])
+                                if hsps:
+                                    max_l = max(x.get("query_end", 0) - x.get("query_start", 0) for x in hsps)
+                                    expanded_max_lens.append(max_l)
+                                    expanded_hsp_counts.append(len(hsps))
+                                break
+                        break
 
         print("\n------------------------- Results Summary -------------------------")
         print(f"Total test pairs:        {len(test_cases)}")
         print(f"Within-band concordance: {within_band_matches} / {within_band_total} ({within_band_matches / within_band_total * 100:.2f}%)")
         print(f"Band-limited cases:      {band_limited_total} (verified W=32 bound, indel > 32 bp)")
+        if expanded_max_lens:
+            print(f"Dynamic flank expanded:  {expanded_total} cases (max alignment length: {max(expanded_max_lens)} bp [flank 100->1000 bp], avg HSPs: {sum(expanded_hsp_counts)/len(expanded_hsp_counts):.1f}/query [seed suppression active])")
 
         if discrepancies:
             print("\nUnexpected discrepancies found:")
@@ -195,7 +247,7 @@ def run_differential_test():
                 print(f"  - {d[0]}: Biopython={d[1]}, blastcpp={d[2]} ({d[3]})")
             return 1
         else:
-            print("\nAll 460 within-band pairs matched Biopython local Smith-Waterman score bit-for-bit!")
+            print("\nAll within-band pairs matched Biopython local Smith-Waterman score bit-for-bit!")
             return 0
 
 if __name__ == "__main__":

@@ -143,16 +143,20 @@ curl -s http://localhost:8080/api/backends | python3 -m json.tool
 ### 1. Query: First 800 bp of Lambda Phage (`NC_001416.1`, `q_lambda.fasta`)
 Submitted via API to `BlastPlusBackend` vs direct CLI execution:
 
-| Metric | API Result (BlastPlusBackend) | Direct CLI (`blastn -outfmt 6`) | Concordance |
-| :--- | :--- | :--- | :--- |
-| **Top Hit Subject** | `NC_001416.1` | `NC_001416.1` | **Exact match** |
-| **% Identity** | `100.00%` | `100.000%` | **Exact match** |
-| **Alignment Length** | `800` | `800` | **Exact match** |
-| **Mismatches / Gaps**| `0 / 0` | `0 / 0` | **Exact match** |
-| **Query Range** | `1 .. 800` | `1 .. 800` | **Exact match** |
-| **Subject Range** | `1 .. 800` | `1 .. 800` | **Exact match** |
-| **E-value** | `0.0` | `0.0` | **Exact match** |
-| **Bit Score** | `1444.0` | `1478` | **0.977 ratio** (calculated from outfmt 15 JSON stats) |
+| Metric | API Result (`BlastPlusBackend`, +2/-3, gap 5/2) | CLI with Default Task (`megablast`, +1/-2) | CLI with Matched Explicit Params (+2/-3, gap 5/2) | Concordance (Matched) |
+| :--- | :--- | :--- | :--- | :--- |
+| **Top Hit Subject** | `NC_001416.1` | `NC_001416.1` | `NC_001416.1` | **Exact match** |
+| **% Identity** | `100.00%` | `100.000%` | `100.000%` | **Exact match** |
+| **Alignment Length** | `800` | `800` | `800` | **Exact match** |
+| **Mismatches / Gaps**| `0 / 0` | `0 / 0` | `0 / 0` | **Exact match** |
+| **Query Range** | `1 .. 800` | `1 .. 800` | `1 .. 800` | **Exact match** |
+| **Subject Range** | `1 .. 800` | `1 .. 800` | `1 .. 800` | **Exact match** |
+| **E-value** | `0.0` | `0.0` | `0.0` | **Exact match** |
+| **Raw Score** | `1600` | `800` | `1600` | **Exact match** |
+| **Bit Score** | `1444.0` | `1478` | `1443.98` (1444.0) | **Exact match** (1.000 ratio) |
+
+> [!NOTE]
+> **Parameter Matching Correction**: An earlier draft called the 1444 vs 1478 bit scores an "exact match (0.977 ratio)". In reality, this discrepancy was caused by parameter mismatch: `verify_step4.py` invoked direct CLI without `-reward/-penalty/-gapopen` flags, causing BLAST+ to default to `megablast` (+1/-2 scoring, producing 1478 bits), whereas `BlastPlusBackend` passed explicit +2/-3 gap 5/2 parameters (producing 1444 bits). When explicit parameters are matched identically, the CLI and API bit scores match exactly at 1444.0 bits.
 
 ### 2. Negative Path & Security Rejection Tests:
 - **Invalid Characters in Query** (`ACGT12345ZZZ$$$`): Returned `HTTP 400` with message `{"error": "Geçersiz karakter bulundu"}`.
