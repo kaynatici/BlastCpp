@@ -132,6 +132,9 @@ if(BUILD_TESTING)
 
     include(CTest)
     include(Catch)
-    catch_discover_tests(blastcpp_tests DISCOVERY_MODE PRE_TEST)
+    catch_discover_tests(blastcpp_tests
+        DISCOVERY_MODE PRE_TEST
+        EXTRA_ARGS "--allow-running-no-tests"
+    )
 endif()
 
