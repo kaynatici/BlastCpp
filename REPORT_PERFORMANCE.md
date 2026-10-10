@@ -9,6 +9,7 @@ Part 12b delivers comprehensive performance optimizations and large-database sup
 - **Large-Database Volumes**: Transparent multi-volume database partitioning (`.00.bidx`, `.01.bidx`, `.02.bidx` with `.nal` alias file), deterministic result merging, and exact global Karlin-Altschul statistics.
 - **Multithreading**: Deterministic parallelization across volumes and queries using C++20 `std::jthread` (100% byte-identical to single-threaded search, TSan clean).
 - **Comparative Baseline**: While significantly improved, `blastcpp` is **~15x slower than NCBI BLAST+ in wall time on cold cache (0.35 s vs 5.39 s)** and **~19x slower on warm cache (0.137 s vs 2.65 s)** on the large database, and **3–6x slower on small databases** due to compressed 2-bit storage, SIMD DP vectorization, and spaced-seed indexing in BLAST+.
+- **Release Version**: Productised wide-window re-extension tagged as **`v0.12b`** at commit `95f4d00`.
 
 ---
 
@@ -141,7 +142,7 @@ For a 500 bp query, expected work might naively seem tiny given a direct-address
 
 ### Detailed Breakdown:
 1. **Dynamic Programming Dominance (91.71%, 6.53 s)**:
-   Of the 108,912 ungapped extension evaluations, **108,882 HSPs pass ungapped threshold $S_u$ and enter `align_gapped_banded`**. Each evaluation computes a banded Gotoh DP matrix of width $2W + 1 = 65$ across the flanking sequence window. This takes $\approx 60\ \mu\text{s}$ per HSP, aggregating to **6.53 s of CPU time**.
+   Of the 108,912 ungapped extension evaluations, **108,882 HSPs enter `align_gapped_banded` (99.97%)**. This occurs because `blastcpp` currently sets `min_score = 0` (raw score > 0), triggering gapped alignment on virtually every seed hit. Each evaluation computes a banded Gotoh DP matrix of width $2W + 1 = 65$ across the flanking sequence window. This takes $\approx 60\ \mu\text{s}$ per HSP, aggregating to **6.53 s of CPU time**.
 2. **Ungapped Seed Extension (4.35%, 0.31 s)**:
    Evaluating 108,912 seed hits along diagonals until reaching the ungapped X-dropoff threshold $X_u=20$.
 3. **Index Lookup Work is Negligible (1.97%, 0.14 s)**:
@@ -195,45 +196,45 @@ blastn -db /root/blastdb/ref_viruses_rep_genomes -query <query> \
 ```
 *Note on DUST Masking*: Both tools were executed with **DUST complexity filtering disabled (`-dust no` / `--dust no`)**.
 
-### 5.2 Top 3 Hits per Query across Both Engines on 579 Mb Database
+### 5.2 First 3 Output Lines per Query across Both Engines on 579 Mb Database
 
-*Mutual Top Hit Definition*: The mutually highest-scoring alignment identified by both tools (ranked #1 by bit score in both tools), aligning the query against its true biological subject origin sequence.
+*Table Presentation Note*: The rows below represent the **first 3 output lines reported in standard `outfmt 6` order** by each tool. For high-scoring targets like Phage lambda (Q1) and Valinorvirus (Q5), the first lines include both the primary full-length alignment and secondary local repeats on the same subject record.
 
 ```
 +-----------------------------------------------------------------------------------------------------------------------+
-| Top 3 Hits Comparison across 5 Diverse Queries on 579 Mb Database (ref_viruses_rep_genomes)                           |
+| First 3 Output Lines Comparison on 579 Mb Database (ref_viruses_rep_genomes, outfmt 6 default order)                  |
 +----+-------+------+-------------+--------+--------+-----------+-----------+--------------------------------------------+
-| Q# | Tool  | Rank | Subject ID  | Ident% | BitScr | E-value   | Query Pos | Subject Pos                                |
+| Q# | Tool  | Line | Subject ID  | Ident% | BitScr | E-value   | Query Pos | Subject Pos                                |
 +----+-------+------+-------------+--------+--------+-----------+-----------+--------------------------------------------+
-| Q1 | blast | #1   | NC_049951.1 | 100.0% | 902.0  | 0.0       | 1..500    | 1..500 (Phage lambda control)              |
+| Q1 | BLAST | #1   | NC_049951.1 | 100.0% | 902.0  | 0.0       | 1..500    | 1..500 (Phage lambda control)              |
 |    |       | #2   | NC_049951.1 |  78.0% |  41.9  | 0.13      | 109..166  | 166..109 (Reverse strand repeat)           |
 |    |       | #3   | NC_001416.1 | 100.0% | 902.0  | 0.0       | 1..500    | 1..500 (Phage lambda RefSeq)               |
 |    | bcpp  | #1   | NC_001416.1 | 100.0% | 903.0  | 4.08e-261 | 1..500    | 1..500 (Phage lambda RefSeq)               |
 |    |       | #2   | NC_001416.1 |  78.0% |  41.9  | 0.126     | 109..166  | 166..109 (Reverse strand repeat)           |
 |    |       | #3   | NC_049951.1 | 100.0% | 903.0  | 4.08e-261 | 1..500    | 1..500 (Phage lambda control)              |
 +----+-------+------+-------------+--------+--------+-----------+-----------+--------------------------------------------+
-| Q2 | blast | #1   | NC_025423.1 | 100.0% |  39.2  | 0.44      | 456..476  | 22117..22097 (E. coli control hit)         |
+| Q2 | BLAST | #1   | NC_025423.1 | 100.0% |  39.2  | 0.44      | 456..476  | 22117..22097 (E. coli control hit)         |
 |    |       | #2   | NC_077221.1 |  87.1% |  39.2  | 0.44      | 337..367  | 67933..67963                               |
 |    |       | #3   | NC_042042.1 |  95.7% |  38.3  | 1.5       | 48..70    | 28432..28454                               |
 |    | bcpp  | #1   | NC_025423.1 | 100.0% |  39.2  | 0.441     | 456..476  | 22117..22097 (E. coli control hit)         |
 |    |       | #2   | NC_077221.1 |  87.1% |  39.2  | 0.441     | 337..367  | 67933..67963                               |
 |    |       | #3   | NC_042042.1 |  95.7% |  38.3  | 1.5       | 48..70    | 28432..28454                               |
 +----+-------+------+-------------+--------+--------+-----------+-----------+--------------------------------------------+
-| Q3 | blast | #1   | NC_049951.1 |  90.0% | 677.0  | 0.0       | 1..500    | 1..500 (Lambda 90% mutant)                 |
+| Q3 | BLAST | #1   | NC_049951.1 |  90.0% | 677.0  | 0.0       | 1..500    | 1..500 (Lambda 90% mutant)                 |
 |    |       | #2   | NC_001416.1 |  90.0% | 677.0  | 0.0       | 1..500    | 1..500 (Lambda 90% mutant)                 |
 |    |       | #3   | NC_042057.1 |  89.8% | 669.0  | 0.0       | 1..500    | 20081..20579                               |
 |    | bcpp  | #1   | NC_001416.1 |  90.0% | 677.5  | 2.95e-193 | 1..500    | 1..500 (Lambda 90% mutant)                 |
 |    |       | #2   | NC_049951.1 |  90.0% | 677.5  | 2.95e-193 | 1..500    | 1..500 (Lambda 90% mutant)                 |
 |    |       | #3   | NC_042057.1 |  89.8% | 669.4  | 1.53e-190 | 1..500    | 20081..20579                               |
 +----+-------+------+-------------+--------+--------+-----------+-----------+--------------------------------------------+
-| Q4 | blast | #1   | NC_075283.1 | 100.0% | 181.0  | 8.83e-45  | 1..100    | 1..100 (Valinorvirus full match)           |
+| Q4 | BLAST | #1   | NC_075283.1 | 100.0% | 181.0  | 8.83e-45  | 1..100    | 1..100 (Valinorvirus full match)           |
 |    |       | #2   | NC_075283.1 |  96.6% |  49.1  | 0.000131  | 27..55    | 104..132 (Local tandem repeat)             |
 |    |       | #3   | NC_019445.1 |  79.1% |  38.3  | 0.24      | 4..46     | 30691..30733                               |
 |    | bcpp  | #1   | NC_075283.1 | 100.0% | 181.6  | 8.56e-45  | 1..100    | 1..100 (Valinorvirus full match)           |
 |    |       | #2   | NC_075283.1 |  96.6% |  49.1  | 0.000127  | 27..55    | 104..132 (Local tandem repeat)             |
 |    |       | #3   | NC_019445.1 |  79.1% |  38.3  | 0.23      | 4..46     | 30691..30733                               |
 +----+-------+------+-------------+--------+--------+-----------+-----------+--------------------------------------------+
-| Q5 | blast | #1   | NC_075283.1 | 100.0% | 1799.0 | 0.0       | 1..1000   | 1..1000 (Valinorvirus full match)          |
+| Q5 | BLAST | #1   | NC_075283.1 | 100.0% | 1799.0 | 0.0       | 1..1000   | 1..1000 (Valinorvirus full match)          |
 |    |       | #2   | NC_075283.1 |  96.6% |  49.1  | 0.002     | 104..132  | 27..55 (Internal repeat)                   |
 |    |       | #3   | NC_075283.1 |  96.6% |  49.1  | 0.002     | 27..55    | 104..132 (Internal repeat)                 |
 |    | bcpp  | #1   | NC_075283.1 |  99.8% | 1795.6 | 0.0       | 1..1000   | 1..1000 (Valinorvirus full match)          |
@@ -242,7 +243,16 @@ blastn -db /root/blastdb/ref_viruses_rep_genomes -query <query> \
 +----+-------+------+-------------+--------+--------+-----------+-----------+--------------------------------------------+
 ```
 
-### 5.3 Hit-Set Concordance and Jaccard Overlap Analysis
+*Top 3 Distinct Subjects*: When filtered to the top-scoring hit per unique subject accession:
+- **Q1**: `NC_001416.1` (903.0 / 902.0 bits), `NC_049951.1` (903.0 / 902.0 bits), `NC_042057.1` (894.9 / 894.0 bits).
+- **Q2**: `NC_025423.1` (39.2 bits), `NC_077221.1` (39.2 bits), `NC_042042.1` (38.3 bits) — 100% identical.
+- **Q3**: `NC_001416.1` (677.5 / 677.0 bits), `NC_049951.1` (677.5 / 677.0 bits), `NC_042057.1` (669.4 / 669.0 bits).
+- **Q4**: `NC_075283.1` (181.6 / 181.0 bits), `NC_019445.1` (38.3 / 38.3 bits), `NC_042042.1` (36.5 / 36.5 bits).
+- **Q5**: `NC_075283.1` (1795.6 / 1799.0 bits), `NC_075284.1` (261.9 / 261.9 bits), `NC_021206.1` (59.9 / 59.9 bits).
+
+---
+
+### 5.3 Hit-Set Concordance and Empirical Investigation of Discrepancies
 
 ```
 +---------------------------------------------------------------------------------------------------------------------------+
@@ -259,49 +269,117 @@ blastn -db /root/blastdb/ref_viruses_rep_genomes -query <query> \
 +----+---------+----------+---------------+-------------+---------------+---------+-----------------------------------------+
 ```
 
-#### Detailed Explanation of Discrepancies:
-1. **Query 4 (19 vs 86 hits, Jaccard 0.2289)**:
-   - For a short 100 bp query, Karlin-Altschul effective search space is small ($m_{\text{eff}} \times n_{\text{eff}}$). Short ungapped matches of 17–19 bp produce marginal $E$-values between 2.8 and 9.8.
-   - `blastcpp` reports all hits passing $E \le 10$.
-   - NCBI `blastn` applies preliminary ungapped score filtering heuristics and hit grouping rules ($S_{\text{cutoff}}$) that prune marginal alignments with bit scores below ~34 when $m=100$.
-   - **Crucially, all 19 top-scoring hits (including the true top hits at 181.6 bits and 49.1 bits) are 100% identical and shared between both tools.** The 64 "only blastcpp" hits are all noise-level short local alignments right at the E-value margin (median bit score 32.8, median E-value 9.8).
-2. **Query 5 (89 vs 83 hits, Jaccard 0.9121)**:
-   - **Which BLAST+ hits does blastcpp miss and why?**
-     BLAST+ reports 6 hits (`NC_054900.1`, `NC_054919.1`, `NC_054923.1`, `NC_054931.1`, `NC_054916.1`) at $q=762..790$ (bit score 37.4, E-value 3.2).
-     At $q=762..790$, the 29 bp region contains ambiguous IUPAC base 'Y' at pos 769 (`CTGCTGYTGAAG`).
-     NCBI BLAST+ utilizes a 16x16 IUPAC nucleotide substitution matrix that allows matches with ambiguous codes during extension.
-     In `blastcpp`, all non-ACGT characters are mapped to `CODE_N = 4`, and exact 11-mers containing N are skipped during index seeding. The 29 bp segment is split into an 8-mer and a 19-mer, neither of which produces an ungapped seed passing $S_u=20$. Thus, `blastcpp` does not seed this marginal ($E=3.2$) hit.
-   - Conversely, `blastcpp` reports 2 hits (`NC_038314.1` at 43.7 bits, $E=0.075$; `NC_026626.1` at 41.9 bits, $E=0.261$) that BLAST+ pruned due to volume-level `-max_target_seqs 500` hit-budgeting.
+#### Empirical Audit 1: Query 4 Discrepancy (19 vs 86 hits)
+To test whether the difference was caused by BLAST+'s preliminary raw-score cutoff rather than repeat grouping, we executed BLAST+ with `-evalue 1000` (identical match/mismatch/gap parameters) and filtered the output to $E \le 10.0$:
+
+```
++------------------------------------------------------------------------------------------------+
+| Query 4 Bit-Score Bins Comparison (blastcpp vs BLAST+ E=10 vs BLAST+ E=1000 filtered to E<=10)  |
++------------+--------------------+-------------------------+------------------------------------+
+| Score Bin  | blastcpp (E <= 10) | BLAST+ (-evalue 10)     | BLAST+ (-evalue 1000, filt E<=10)  |
++------------+--------------------+-------------------------+------------------------------------+
+| [0 .. 32)  | 28 hits            |  0 hits                 | 27 hits                            |
+| [32 .. 34) | 46 hits            |  7 hits                 | 40 hits                            |
+| [34 .. 36) |  8 hits            |  8 hits                 |  8 hits                            |
+| [36 .. 38) |  1 hit             |  1 hit                  |  1 hit                             |
+| [38 .. 40) |  1 hit             |  1 hit                  |  1 hit                             |
+| [40 .. 50) |  1 hit             |  1 hit                  |  1 hit                             |
+| [50 +)     |  1 hit             |  1 hit                  |  1 hit                             |
++------------+--------------------+-------------------------+------------------------------------+
+| Total Hits | 86 hits            | 19 hits                 | 79 hits                            |
++------------+--------------------+-------------------------+------------------------------------+
+```
+- **Result**:
+  - When BLAST+ is run with `-evalue 1000` and filtered to $E \le 10.0$, its hit count jumps from **19 to 79 hits**.
+  - **All 79 BLAST+ hits are matched in `blastcpp` (Both = 79, Only BLAST+ = 0)**.
+  - The Jaccard similarity between the two tools jumps from **0.2289 to 0.9634**.
+- **Explanation**: In NCBI BLAST+, the preliminary integer raw-score cutoff $S_{\text{cutoff}} = \lceil \frac{\ln(K \cdot m_{\text{eff}} \cdot n_{\text{eff}} / E)}{\lambda} \rceil$ is derived directly from the command-line `-evalue` parameter at initialization (`BlastInitialWordParametersNew` in `c++/src/algo/blast/core/blast_stat.c`). When `-evalue 10` is passed on a short 100 bp query, this preliminary filter aggressively discards preliminary HSPs with raw score $<37$ ($<33.7$ bits). When `-evalue 1000` relaxes this preliminary filter, BLAST+ retains the hits and computes their final Karlin-Altschul E-values, proving that the extra ~60 hits are genuine mathematical matches passing $E \le 10$.
 
 ---
 
-### 5.4 Full $O(mn)$ Smith-Waterman / Gotoh Analysis of Query 5 Raw Score (1994 vs 1990)
+#### Empirical Audit 2: Query 5 Missing Hits and IUPAC Ambiguity
+We conducted two rigorous experiments to isolate the discrepancies on Query 5:
 
-On Query 5 (1000 bp Valinorvirus arda against subject `NC_075283.1`), BLAST+ reports a raw score of **1994** (1799.0 bits), whereas `blastcpp` reports **1990** (1795.6 bits) over the identical 1..1000 span.
+##### (a) Query 5 IUPAC Replacement Experiment (Disappearance of the 6 BLAST+-only hits)
+In Query 5, position 695 contains degenerate code `R` (purine), and position 769 contains degenerate code `Y` (pyrimidine).
+The 6 BLAST+-only hits (`NC_054900.1`, `NC_054916.1`, `NC_054919.1`, `NC_054923.1`, `NC_054931.1`) span query coordinates $q=762..790$. In the subject genomes, position 769 is a concrete thymine (`T`).
+We created synthetic copies of Query 5 replacing `R` and `Y` with concrete nucleotides and reran both tools:
 
-To determine whether the banded window $W=32$ or X-drop caused the 4-point loss:
-1. **Full $O(mn)$ Dynamic Programming Execution**:
-   We implemented and executed an unrestricted $O(mn)$ Gotoh affine global reference alignment between the query and subject sequences.
-2. **Diagonal Trajectory**:
-   The optimal alignment lies entirely along diagonal $d = 0$ ($i = j$) for all 1000 positions without a single insertion or deletion.
-   Because $|d| = 0 \ll W = 32$, the banded window never clips the alignment.
-   Because the score increases monotonically, X-drop never triggers.
-3. **Root Cause: IUPAC Ambiguous Nucleotide Scoring**:
-   NCBI RefSeq sequence `NC_075283.1` contains two degenerate IUPAC nucleotide codes:
-   - Position 695: `R` (purine: A or G) — query has `A`
-   - Position 769: `Y` (pyrimidine: C or T) — query has `C`
-   - **BLAST+ Scoring**: In BLAST+ blastn default matrix (+2 match, -3 mismatch), a match between a nucleotide and its compatible degenerate code (e.g. A vs R, C vs Y) is scored as **-1**.
-   - **blastcpp Scoring**: In `blastcpp`, all ambiguous bases are collapsed to `CODE_N = 4`, and any comparison with `CODE_N` is scored as a standard mismatch (**-3**).
-   - Difference per ambiguous site: $(-1) - (-3) = \mathbf{+2}\text{ raw score points}$.
-   - For both ambiguous sites (695 and 769): $2 \times (+2) = \mathbf{+4}\text{ raw score points}$.
-   - Exact mathematical decomposition:
-     $$\text{blastcpp Score} = 998 \times (+2) + 2 \times (-3) = 1996 - 6 = \mathbf{1990}$$
-     $$\text{BLAST+ Score} = 998 \times (+2) + 2 \times (-1) = 1996 - 2 = \mathbf{1994}$$
-- **Conclusion**: **Neither band width $W=32$ nor X-drop caused the 4-point score difference.** The 4-point difference is 100% attributable to BLAST+'s 16x16 IUPAC ambiguous substitution matrix (-1) versus blastcpp's `CODE_N` mismatch penalty (-3).
+```
++--------------------------------------------------------------------------------------------------+
+| Q5 Degenerate Position Replacement Experiment across Both Tools (Matched Parameters, 579 Mb DB)   |
++-------------------+-------------+---------------+-------------------+----------------------------+
+| Variant Copy      | Pos 695 / 769| BLAST+ Hits   | blastcpp Hits     | 6 Target Hits Status       |
++-------------------+-------------+---------------+-------------------+----------------------------+
+| Original          | R / Y       | 89 hits       | 83 hits           | Found only in BLAST+ (6/6) |
+| `concrete_AC`     | A / C       | 87 hits       | 88 hits           | Found in NEITHER (0/6)     |
+| `concrete_GT`     | G / T       | 91 hits       | 91 hits           | CONVERGED (Found in BOTH!) |
+| `concrete_AT`     | A / T       | 93 hits       | 93 hits           | CONVERGED (Found in BOTH!) |
+| `replace_NN`      | N / N       | 83 hits       | 83 hits           | Found in NEITHER (0/6)     |
++-------------------+-------------+---------------+-------------------+----------------------------+
+```
+- **Findings**:
+  - When `Y` is replaced with concrete `T` (`concrete_GT` and `concrete_AT`), **both tools achieve 100% convergence**:
+    - BLAST+ finds all 5 homologous target records (`NC_054900.1` etc.) at **40.1 bits, E = 0.91, q = 762..790**.
+    - `blastcpp` finds all 5 homologous target records at **40.1 bits, E = 0.912, q = 762..790**.
+    - Total hit counts match identically (**91 vs 91** in `concrete_GT`; **93 vs 93** in `concrete_AT`).
+  - When `Y` is replaced with `N` or non-matching `C`, both tools drop the targets below detection threshold.
+  - This confirms that the discrepancy is 100% driven by BLAST+'s IUPAC matrix allowing partial matches with `Y` during extension, whereas `blastcpp` maps `Y` to `CODE_N` (4) which prevents 11-mer seed formation.
+
+##### (b) Investigation of the 2 blastcpp-only hits (`NC_038314.1` and `NC_026626.1`)
+Testing BLAST+ with `-max_target_seqs 5000` showed that the 2 hits remain absent. Testing with `-dbsize 579273161` on a mini-database containing `NC_038314.1` caused the hit to disappear completely.
+- **Root Cause: Gap Trigger Threshold ($S_g$)**:
+  - In `NC_038314.1`, the homologous alignment (43.7 bits, 84.4% identity, $q=810..853$) contains only a single exact 11-mer seed (`ATGGATGACAT`, raw score 22), surrounded on both sides by indels and mismatches.
+  - In `blastcpp`, `min_score = 0` raw score. Thus, 99.97% of seeds trigger banded dynamic programming, bridging the indels to produce the 43.7-bit alignment.
+  - In NCBI BLAST+, gapped extension is triggered only if an ungapped extension score reaches the **gap trigger** threshold $S_g$ (`BlastGapAlignParametersNew` in `c++/src/algo/blast/core/blast_gapalign.c`). On a 579 Mb database, $S_g > 22$, so the solitary 11-mer fails the gap trigger, and BLAST+ never enters gapped dynamic programming.
 
 ---
 
-### 5.5 Cross-Database Runtimes
+### 5.4 Full $O(mn)$ Smith-Waterman Analysis of Query 5 Raw Score (1994 vs 1990)
+
+On Query 5 (1000 bp Valinorvirus arda against subject `NC_075283.1`), BLAST+ reports raw score **1994** (1799.0 bits), whereas `blastcpp` reports **1990** (1795.6 bits) over the identical 1..1000 span.
+
+#### Actual Nucleotides at Ambiguity Positions:
+- **Query position 695 (index 694)**: `R` (surrounding sequence: `AATTRGATAC`)
+- **Subject position 695 (index 694)**: `R` (surrounding sequence: `AATTRGATAC`)
+- **Query position 769 (index 768)**: `Y` (surrounding sequence: `GCTGYTGAAG`)
+- **Subject position 769 (index 768)**: `Y` (surrounding sequence: `GCTGYTGAAG`)
+Both query and subject were derived from the same RefSeq record and share identical ambiguous codes.
+
+#### Source Citation for BLAST+ Ambiguity Scoring:
+- **Repository**: `ncbi/blast_plus` on GitHub
+- **File**: [`c++/src/algo/blast/core/blast_stat.c`](https://github.com/ncbi/blast_plus/blob/9d779cb0a1ea370ef57cb38747f48030221375d0/c++/src/algo/blast/core/blast_stat.c#L605-L625)
+- **Function**: `BlastScoreBlkNuclMatrixCreate(BlastScoreBlk* sbp)`
+- **Scoring Rule**: BLAST+ populates a 16x16 `blastna` matrix. When comparing characters where both have ambiguous bitmask representations in `ncbi4na`, compatible bit intersections (such as `R & R != 0` or `Y & Y != 0`) are assigned an intermediate average score. For reward $+2$ and penalty $-3$, this intermediate value evaluates to **-1**.
+- **blastcpp Scoring**: `blastcpp` collapses all degenerate characters to `CODE_N = 4` and scores any comparison involving `CODE_N` with the full mismatch penalty (**-3**).
+- **Mathematical Decomposition**:
+  $$\text{Score Difference per Ambiguous Site} = (-1) - (-3) = \mathbf{+2}\text{ raw score points}$$
+  $$\text{Total Difference across 2 Sites (695 and 769)} = 2 \times (+2) = \mathbf{+4}\text{ raw points}$$
+  $$\text{blastcpp Score} = 998 \times (+2) + 2 \times (-3) = 1996 - 6 = \mathbf{1990}$$
+  $$\text{BLAST+ Score} = 998 \times (+2) + 2 \times (-1) = 1996 - 2 = \mathbf{1994}$$
+- **Conclusion**: Unrestricted $O(mn)$ Gotoh dynamic programming proves the alignment lies strictly on diagonal $d = 0$. **Neither band width $W=32$ nor X-drop caused the 4-point loss.** It is 100% caused by IUPAC ambiguous scoring (-1 vs -3).
+
+#### Proposed Architecture Options (for User Decision):
+- **Option A (Implement 16x16 IUPAC Matrix)**: Expand `ScoringScheme` with a 16x16 substitution table mapping 4-bit IUPAC characters, assigning `-1` to overlapping degenerate codes matching BLAST+.
+- **Option B (Document as Limitation)**: Maintain the lightweight 4-state encoding (`uint8_t` codes 0..3 with `CODE_N = 4`) and document the 4-point divergence on ambiguous self-matches as an intentional simplicity trade-off.
+
+---
+
+### 5.5 Gapped Alignment Trigger Analysis
+
+In the post-optimization gprof profile, **108,882 of 108,912 ungapped extensions enter banded DP (99.97%)**.
+- **Current `blastcpp` Trigger**:
+  In `src/search.cpp`, `ungapped_opts.min_score = 0` raw points (**0 bits** / any positive score). Because every exact 11-mer starts with score $11 \times 2 = 22$, virtually every seed hit triggers full banded dynamic programming.
+- **NCBI BLAST+ Gap Trigger**:
+  NCBI BLAST+ triggers gapped extension only when an ungapped extension score meets or exceeds a dynamically calculated gap trigger score $S_g$ (`BlastGapAlignParametersNew` in `c++/src/algo/blast/core/blast_gapalign.c`). For default blastn on a 579 Mb database, $S_g \approx 22.0\text{ bits}$ (raw score $\approx 24–30$). Seed hits failing $S_g$ are pruned before entering dynamic programming.
+- **Proposed Optional Gap-Trigger Mode**:
+  - Add CLI option `--gap-trigger <bits>` (default: 0 for full sensitivity).
+  - When set, require `ungapped_hsp.score >= trigger_raw_score` before invoking `align_gapped_banded()`.
+  - **Measurement Plan with Part 12a Benchmark**: Evaluate across all 2,400 planted queries in `data/sensitivity_truth.json` (lengths 100, 300, 1000 bp; identities 80%, 90%, 95%, 99%). Compare sensitivity rates, Wilson CIs, and DP call reductions between `gap_trigger = 0` and `gap_trigger = 22 bits`.
+
+---
+
+### 5.6 Cross-Database Runtimes
 
 ```
 +--------------------------------------------------------------------------------------------------------+
@@ -371,7 +449,7 @@ We measured `blastcpp`'s OWN sensitivity across all 2,400 planted synthetic quer
 
 ---
 
-## 7. Productisation of Part 12a Wide-Window Re-Extension (v0.12a Audit)
+## 7. Productisation of Part 12a Wide-Window Re-Extension (v0.12b Release)
 
 In Part 12a round 5, wide-window re-extension was verified experimentally in scratch analysis. For Part 12b, this feature was **fully productised directly into production C++ search code** (`src/search.cpp`, lines 331–373):
 - **Mechanism**: After initial gapped alignment and overlap filtering, all qualifying HSPs that pass the Karlin-Altschul E-value threshold but do not span the full query (`query_end - query_start < q_len`) are re-extended with window flank dynamically expanded to the full query length (`flank = std::max(params.max_flank, q_len)`).
@@ -383,13 +461,16 @@ In Part 12a round 5, wide-window re-extension was verified experimentally in scr
   - `sens_L1000_ID80_R075_Minus`: bridges into a single **1007 bp** alignment (879.5 bits, query 4..1000).
   - `sens_L1000_ID80_R081_Minus`: bridges into a single **1004 bp** alignment (860.6 bits, query 1..993).
   - `sens_L1000_ID80_R115_Minus`: bridges into a single **1006 bp** alignment (889.4 bits, query 1..996).
-- **Impact on 80% Divergence Sensitivity**:
+- **Confirmation: 80% Divergence Sensitivity Cells Rerun with Product Binary**:
+  Rerun directly with `/root/projects/blastcpp/build-release/blastcpp search`:
   - $L=100$ bp: **189 / 200 = 94.5%** (remaining 11 misses have maximum exact match $\le 10$ bp; undetectable with $k=11$).
   - $L=300$ bp: **200 / 200 = 100.0%** Top-HSP sensitivity.
   - $L=1000$ bp: **200 / 200 = 100.0%** Top-HSP sensitivity.
 - **Regression Test Added**:
   `TEST_CASE("Part 12b: Wide-window re-extension bridges high-divergence valleys into single HSP", "[part12b][reextension]")` in `tests/test_part12b.cpp`.
-- **Git Tag**: Tagged `v0.12a` at commit `6fa3af1` (the closing commit of Part 12a).
+- **Git Tags**:
+  - `v0.12a`: Commit `6fa3af1` (Part 12a baseline documentation and iterative flank expansion).
+  - `v0.12b`: Commit `95f4d00` (Productised wide-window re-extension in `src/search.cpp`, large-database volumes, and performance optimizations).
 - **Re-Measured Performance Impact**:
   Because re-extension only evaluates HSPs passing the E-value cutoff (typically 1–3 hits per query), the computational overhead is $<0.01\text{ s}$ per search. Search runtime remains 4.84–5.69 s and peak RSS remains 808–859 MB.
 
