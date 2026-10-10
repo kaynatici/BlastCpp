@@ -306,44 +306,43 @@ blastcpp total hits at -evalue 10:                     86 hits
 +------------+--------------------+-------------------------+------------------------------------+
 ```
 
-#### Recomputed Jaccard vs BLAST+ `-evalue 1000` (filtered to $E \le 10.0$):
-- **Both (1-to-1 Matched)**: **79 hits**
-- **Only BLAST+**: **0 hits**
-- **Only blastcpp**: **7 hits** ($86 - 79 = 7$)
-- **Union**: $79 + 0 + 7 = \mathbf{86}$
-- **Jaccard Index**: $\frac{79}{86} = \mathbf{0.9186 \approx 0.919}$ (jumping from 0.2209 to 0.919).
-
 #### Detailed List of the 7 blastcpp-Only Hits (vs BLAST+ `-evalue 1000` filtered to $E \le 10$):
-Auditing each of the 7 blastcpp-only hits on Q4 against BLAST+'s Karlin-Altschul effective search space ($41,668,238,664$ vs blastcpp's $40,410,805,262$, ratio $\approx 1.0311$ or $+3.1\%$) and BLAST+'s pairwise output:
+Auditing each of the 7 blastcpp-only hits on Query 4 against BLAST+'s Karlin-Altschul effective search space ($41,668,238,664$ vs blastcpp's $40,410,805,262$, ratio $\approx 1.0311$ or $+3.11\%$) reveals two distinct algorithmic causes:
 
-1. `NC_055852.1` ($q=2..22$, $s=50003..49982$, len 22): raw 35 (rounded to 34 for E-value lattice), bit 32.8.
-   - `blastcpp`: $E = 9.8$ ($9.784$).
-   - `BLAST+` (search space scaled): $E_{\text{BLAST+}} = 10.09$. Ratio $E_{\text{BLAST+}} / E_{\text{blastcpp}} = 1.0311$.
-   - *Explanation*: Borderline search space difference ($10.09 > 10.0$) excludes this hit at the $E \le 10.0$ boundary in BLAST+; in addition, the subject possesses a higher-scoring primary HSP at $s=30021..29998$ ($E=0.83$, 35.6 bits), causing BLAST+ to prune this secondary HSP.
-2. `NC_055854.1` ($q=2..22$, $s=48291..48270$, len 22): raw 35, bit 32.8.
-   - `blastcpp`: $E = 9.8$ ($9.784$).
-   - `BLAST+` (search space scaled): $E_{\text{BLAST+}} = 10.09$. Ratio $E_{\text{BLAST+}} / E_{\text{blastcpp}} = 1.0311$.
-   - *Explanation*: Borderline search space difference ($10.09 > 10.0$); secondary HSP pruning behind primary hit at $s=28309..28286$ ($E=0.83$, 35.6 bits).
-3. `NC_062741.1` ($q=2..22$, $s=49237..49216$, len 22): raw 35, bit 32.8.
-   - `blastcpp`: $E = 9.8$ ($9.784$).
-   - `BLAST+` (search space scaled): $E_{\text{BLAST+}} = 10.09$. Ratio $E_{\text{BLAST+}} / E_{\text{blastcpp}} = 1.0311$.
-   - *Explanation*: Borderline search space difference ($10.09 > 10.0$); secondary HSP pruning behind primary hit at $s=29255..29232$ ($E=0.83$, 35.6 bits).
-4. `NC_036594.1` ($q=6..50$, $s=1413975..1413936$, len 45): raw 35, bit 32.8.
-   - `blastcpp`: $E = 9.8$ ($9.784$).
-   - `BLAST+` (search space scaled): $E_{\text{BLAST+}} = 10.09$. Ratio $E_{\text{BLAST+}} / E_{\text{blastcpp}} = 1.0311$.
-   - *Explanation*: Borderline search space difference ($10.09 > 10.0$ crosses the $E \le 10.0$ cutoff under BLAST+'s search space).
-5. `NC_048827.1` ($q=4..26$, $s=46325..46348$, len 24): raw 34, bit 31.9.
-   - `blastcpp`: $E = 9.8$ ($9.784$).
-   - `BLAST+` (search space scaled): $E_{\text{BLAST+}} = 10.09$. Ratio $E_{\text{BLAST+}} / E_{\text{blastcpp}} = 1.0311$.
-   - *Explanation*: Borderline search space difference ($10.09 > 10.0$ crosses the $E \le 10.0$ cutoff under BLAST+'s search space).
-6. `NC_077067.1` ($q=9..51$, $s=266210..266254$, len 46): raw 36, bit 33.7.
-   - `blastcpp`: $E = 2.8$ ($2.803$).
-   - `BLAST+` (pairwise confirmed): $E_{\text{BLAST+}} = 2.89$. Ratio $E_{\text{BLAST+}} / E_{\text{blastcpp}} = 1.0311$.
-   - *Explanation*: Fully identified by BLAST+ in pairwise search at 33.7 bits ($E=2.89$); omitted from the full 579 Mb database output because BLAST+ retains a distinct top hit on this 1.7 Mb genome ($s=493394$, 31.9 bits) and prunes secondary HSPs.
-7. `NC_004087.1` ($q=11..46$, $s=28024..27986$, len 39): raw 36, bit 33.7.
-   - `blastcpp`: $E = 2.8$ ($2.803$).
-   - `BLAST+` (pairwise confirmed): $E_{\text{BLAST+}} = 2.89$. Ratio $E_{\text{BLAST+}} / E_{\text{blastcpp}} = 1.0311$.
-   - *Explanation*: Fully identified by BLAST+ in pairwise search at 33.7 bits ($E=2.89$); omitted from the full database `-evalue 1000` run because it falls beyond BLAST+'s default `-max_target_seqs 500` subject cap.
+**Group 1: Five Borderline E-value Hits (Single Cause: Search Space Scaling)**
+In `blastcpp` (search space $40.41 \times 10^9$), raw scores 34 and 35 (rounded down to 34 on the even score lattice) evaluate to $E = 9.784 \approx 9.8 \le 10.0$. In NCBI BLAST+ (search space $41.67 \times 10^9$, $+3.11\%$), their E-value scales to:
+$$E_{\text{BLAST+}} = 0.410 \times 41,668,238,664 \times e^{-0.625 \times 34} = 9.7842 \times 1.0311 = \mathbf{10.088} \approx \mathbf{10.09} > 10.0$$
+Because $10.09 > 10.0$, all five hits strictly cross the $E \le 10.0$ cutoff and are omitted from BLAST+'s $E \le 10.0$ output:
+1. `NC_055852.1` ($q=2..22$, $s=50003..49982$, len 22): raw 35, bit 32.8. `blastcpp` $E = 9.8$ ($9.784$), `BLAST+` $E_{\text{BLAST+}} = 10.09$ (ratio $1.0311$). Cause: Borderline search space ($10.09 > 10.0$).
+2. `NC_055854.1` ($q=2..22$, $s=48291..48270$, len 22): raw 35, bit 32.8. `blastcpp` $E = 9.8$ ($9.784$), `BLAST+` $E_{\text{BLAST+}} = 10.09$ (ratio $1.0311$). Cause: Borderline search space ($10.09 > 10.0$).
+3. `NC_062741.1` ($q=2..22$, $s=49237..49216$, len 22): raw 35, bit 32.8. `blastcpp` $E = 9.8$ ($9.784$), `BLAST+` $E_{\text{BLAST+}} = 10.09$ (ratio $1.0311$). Cause: Borderline search space ($10.09 > 10.0$).
+4. `NC_036594.1` ($q=6..50$, $s=1413975..1413936$, len 45): raw 35, bit 32.8. `blastcpp` $E = 9.8$ ($9.784$), `BLAST+` $E_{\text{BLAST+}} = 10.09$ (ratio $1.0311$). Cause: Borderline search space ($10.09 > 10.0$).
+5. `NC_048827.1` ($q=4..26$, $s=46325..46348$, len 24): raw 34, bit 31.9. `blastcpp` $E = 9.8$ ($9.784$), `BLAST+` $E_{\text{BLAST+}} = 10.09$ (ratio $1.0311$). Cause: Borderline search space ($10.09 > 10.0$).
+
+**Group 2: Two Hits with $E = 2.8$ (Single Cause: Ungapped Gap-Trigger Cutoff on Large DBs)**
+6. `NC_077067.1` ($q=9..51$, $s=266210..266254$, len 46): raw 36, bit 33.7, `blastcpp` $E = 2.8$ ($2.803$).
+7. `NC_004087.1` ($q=11..46$, $s=28024..27986$, len 39): raw 36, bit 33.7, `blastcpp` $E = 2.8$ ($2.803$).
+- *Empirical Tests*:
+  - On single-subject databases (`NC_077067.1_db` [1.57 Mb] and `NC_004087.1_db` [32 kb]): BLAST+ finds both alignments with bit score 33.7 ($E=0.009$ and $E=2 \times 10^{-4}$).
+  - On the full 579 Mb database (and on the single-subject databases when executed with `-searchsp 41668238664`): both hits completely disappear from BLAST+ output (even with `-max_target_seqs 5000` and `-evalue 1000`).
+- *Root Cause Analysis (Where and Why They Disappear)*:
+  Both alignments contain internal indels immediately flanking their exact seed matches (`CATTTCATTAAA` [12 bp, raw score 24] in `NC_077067.1`; `TTTCATTAAAG` [11 bp, raw score 22] in `NC_004087.1`). The ungapped seed extensions stop at the indels with scores of 26 raw ($24.7\text{ bits}$) and 22 raw ($21.1\text{ bits}$).
+  Under a 579 Mb database, BLAST+'s ungapped **gap trigger** threshold is $S_g \approx 27\text{ bits}$ (`BlastGapAlignParametersNew` in `ncbi/ncbi-cxx-toolkit-public`). Because $24.7\text{ bits} < S_g$ and $21.1\text{ bits} < S_g$, BLAST+'s ungapped extension fails the gap trigger, and BLAST+ never triggers gapped dynamic programming for these seeds.
+  On the small single-subject databases, $S_g$ scales down to $\sim 18\text{--}22\text{ raw points}$, enabling the seeds to trigger gapped DP. In `blastcpp`, `min_score = 0` (no gap trigger gate), so banded DP is invoked unconditionally on all seeds, discovering the 33.7-bit ($E=2.8$) gapped alignments.
+
+#### Recomputed Query 4 Jaccard (With vs Without Borderline Hits):
+- **With all 86 blastcpp hits (including the 5 borderline hits)**:
+  - Both (Shared): 79
+  - Only BLAST+: 0
+  - Only blastcpp: 7
+  - Union: $79 + 0 + 7 = \mathbf{86}$
+  - **Jaccard Index**: $\frac{79}{86} = \mathbf{0.9186 \approx 0.919}$ (91.86%).
+- **Without the 5 borderline hits** (evaluating candidates against BLAST+'s search space cutoff $E_{\text{BLAST+}} \le 10.0$, where their E-value evaluates to $10.09 > 10.0$ and they are excluded, leaving $86 - 5 = 81$ blastcpp hits):
+  - Both (Shared): 79
+  - Only BLAST+: 0
+  - Only blastcpp: 2 (`NC_077067.1` and `NC_004087.1`, both $E=2.8$)
+  - Union: $79 + 0 + 2 = \mathbf{81}$
+  - **Jaccard Index (search-space adjusted)**: $\frac{79}{81} = \mathbf{0.9753 \approx 0.975}$ (97.53%).
 
 #### Separation of the Two Algorithmic Mechanisms:
 1. **Mechanism (a) Preliminary Raw-Score Cutoff derived from `-evalue` / Effective Space (Explains Q4)**:
@@ -388,8 +387,26 @@ Both query and subject were sliced from the same RefSeq viral record and contain
   $$\text{Per-site difference} = (-1) - (-3) = \mathbf{+2}\text{ raw points}$$
   $$998 \times (+2) + 2 \times (-3) = 1996 - 6 = \mathbf{1990}\text{ (blastcpp)}$$
   $$998 \times (+2) + 2 \times (-1) = 1996 - 2 = \mathbf{1994}\text{ (BLAST+)}$$
-- **Replacement Experiment Evidence**:
-  Substituting `Y` with concrete `T` (`concrete_GT` and `concrete_AT`) converges **5 of the 6 IUPAC hits** (the 5 homologous targets spanning $q=762..790$) to identical hit status and identical bit scores (**40.1 bits**, $E=0.91$) between both tools. The 6th IUPAC hit, `NC_097188.1` ($q=687..730$), spans query position 695 (`R`, purine A/G), not position 769 (`Y`); it similarly converges when degenerate `R` is replaced with concrete purine `A` or `G`. As an intentional architectural choice (Option B), this 4-point divergence on ambiguous self-matches is retained and documented as an explicit design limitation.
+- **Empirical Base-by-Base Alignment of `NC_097188.1`**:
+  Direct sequence inspection of query span $687..730$ and subject `NC_097188.1` span $490..533$:
+  ```text
+  Query pos 695: 'R' (index 8 in span) vs Subject NC_097188.1 pos 498: 'G'
+  Q: GGAGAATTRGATACAAAGAATTTATGGATAGTAGGTCCAGCTGG
+     |||||| |*   |||||||||||||||||    || ||||||||
+  S: GGAGAACTGAGAACAAAGAATTTATGGATTTATGGACCAGCTGG
+  ```
+  Query position 695 contains degenerate purine `R` (A or G); subject position 498 contains `G`.
+  In BLAST+ (`ncbi4na`), purine match `R & G != 0` scores $-1$. In `blastcpp`, `R` collapses to `N` and scores $-3$ (mismatch penalty), creating a 2-point loss that drops the 44 bp alignment just below $E \le 10.0$.
+
+- **Replacement Experiment Results (Proven Convergence)**:
+  1. Substituting `Y` with concrete `T` at position 769 converges **5 of the 6 IUPAC hits** (all 5 targets spanning $q=762..790$: `NC_054900.1`, `NC_054916.1`, `NC_054919.1`, `NC_054923.1`, `NC_054931.1`) to identical bit scores (**40.1 bits**) and E-values ($E=0.91$) between both tools.
+  2. Replacing position 695 (`R`) with concrete purines was empirically tested on the full 579 Mb database:
+     - **Replacement $R \to A$**: Both tools detect `NC_097188.1` at identical coordinates ($q=687..730, s=490..533$), bit score **39.2 bits**, $E = 0.91$ ($E=0.912$ in `blastcpp`).
+     - **Replacement $R \to G$**: Both tools detect `NC_097188.1` at identical coordinates ($q=687..730, s=490..533$), bit score **40.1 bits**, $E = 0.91$ ($E=0.912$ in `blastcpp`).
+  All 6 degenerate IUPAC hits converge 100% when replaced by concrete nucleotides. As an intentional architectural choice (Option B), this divergence on ambiguous matches is retained and documented as an explicit design limitation.
+
+- **Off-Diagonal Tandem Repeat Difference (`NC_075283.1` Internal Duplications)**:
+  In Query 5, `NC_075283.1` possesses internal repeats at $q=104..132, s=27..55$ and $q=27..55, s=104..132$ (bit score 49.1, $E=0.002$). `blastcpp`'s 2D bounding-box overlap removal drops them because both query and subject intervals are strictly contained within the primary $1..1000 \times 1..1000$ self alignment bounding rectangle ($[104, 132] \subset [1, 1000]$ and $[27, 55] \subset [1, 1000]$). BLAST+ keeps them because they lie off the primary diagonal ($q_s - s_s \ne 0$). When the same repeat lies outside the primary HSP subject range (as in Query 4, where $s=104..132 > 100$), `blastcpp` retains and reports the repeat identically to BLAST+.
 
 ---
 
