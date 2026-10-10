@@ -286,9 +286,13 @@ TEST_CASE("Part 12b: Wide-window re-extension bridges high-divergence valleys in
     // but bridges into a single 302bp alignment under wide-window re-extension
     std::string q_str = "ATACGAATCCAGCAGTCGGGTTGGTGCTCACTGTGTGTGACTGTATTAAGTCAAATAGTTATGCGCGGTAGTATGAGCTGGTTATTACTCTCGCCGACCATGTCTTCCTCGTTGTGTATCCAAGGTGCAATTTCTTTTGAATGGCGGCGGTGCTTGGCGGCGAGATTGAATGGATAGTGAGACTACCACTGGCACGTGTCCCCTCTTTCGTGGAACTCAGAAGAAGCAGGTCAACATGTGGACTACTGAGGTCGGATCTATAAAAGTTTCTATGTGGGCCGTATCTATACACGCAAACGA";
 
-    // Build subject with homologous target matching R169
-    // Read truth sequence from synth_db_5mb
-    auto db = DatabaseIndex::load_mmap("/root/projects/blastcpp/data/sensitivity/synth_db_5mb.bidx");
+    // Build subject with homologous target matching R169 in-memory
+    std::string s_target = "GCGTTTGTGTGTGTAGAAGCGGCCCACATAGAAACTTTTAAGATACGAGCTCATTAGTCCACATGTTGACCTCGCTTTTTCTGAGTTCGACGAAAGAGGGACTGACGCGAGGGGTAGTCTAACTATCCATGCAATCTACCGGCGAAGCTCCACCGTCCGTCAAAAGACATTGAGCCTAGGATCACACAACGAGGTCGAAATCGCCTGCGAGAATAATAAGCAGCTCGGATACCCCACATAACGTATTTGAATGCGTACAGTCACACGCAGTGCGCACCAACCAGACTGCTAGACTCGTAT";
+    std::string flank_prefix(100, 'A');
+    std::string flank_suffix(100, 'C');
+    std::string s_full = flank_prefix + s_target + flank_suffix;
+    SeqRecord subject{"synth_target", "R169 homologous subject", encode(s_full)};
+    auto db = DatabaseIndex::build_from_records({subject}, 11);
     SeqRecord query{"sens_L300_ID80_R169_Minus", "R169 80% divergent query", encode(q_str)};
 
     SearchParams params;

@@ -13,6 +13,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
+#include <unordered_set>
 
 #ifndef _WIN32
 #include <unistd.h>
@@ -612,11 +613,20 @@ std::vector<DbInfo> LocalEngineBackend::list_databases() const {
     std::vector<DbInfo> res;
     res.reserve(dbs.size());
     for (const auto& db : dbs) {
+        std::string size_str = std::to_string(db.total_length) + " bp (" + std::to_string(db.sequences) + " dizi";
+        if (db.disk_bytes > 0) {
+            size_str += ", " + format_file_size(db.disk_bytes) + " disk";
+            if (db.num_volumes > 1) {
+                size_str += ", " + std::to_string(db.num_volumes) + " hacim";
+            }
+        }
+        size_str += ")";
+
         res.push_back(DbInfo{
             .name = db.name,
             .description = db.name + " (" + std::to_string(db.sequences) + " dizi)",
             .backend = "local_engine",
-            .size_info = std::to_string(db.total_length) + " bp (" + std::to_string(db.sequences) + " dizi)",
+            .size_info = std::move(size_str),
             .sequences = db.sequences,
             .total_length = db.total_length,
             .word_size = db.word_size
@@ -795,26 +805,48 @@ std::vector<DbInfo> BlastPlusBackend::list_databases() const {
         return result;
     }
 
-    std::unordered_map<std::string, uintmax_t> dbs;
+    struct DbAggregate {
+        uintmax_t total_bytes{0};
+        std::unordered_set<std::string> volume_stems;
+    };
+
+    std::unordered_map<std::string, DbAggregate> dbs;
     for (const auto& entry : std::filesystem::directory_iterator(config_.blastdb_dir)) {
         if (!entry.is_regular_file()) continue;
         const auto ext = entry.path().extension().string();
-        if (ext == ".nin" || ext == ".nal" || ext == ".nhr" || ext == ".ndb" || ext == ".nsq") {
+        if (ext == ".nin" || ext == ".nal" || ext == ".nhr" || ext == ".ndb" || ext == ".nsq" ||
+            ext == ".not" || ext == ".ntf" || ext == ".nto" || ext == ".nos" || ext == ".nog" ||
+            ext == ".nnd" || ext == ".nni") {
             std::string stem = entry.path().stem().string();
-            // In case of multi-volume databases like db.00.nin
-            if (stem.find('.') != std::string::npos) {
-                stem = stem.substr(0, stem.find('.'));
+            std::string base_stem = stem;
+            // In case of multi-volume databases like db.00.nin or db.01.nsq
+            auto last_dot = stem.rfind('.');
+            if (last_dot != std::string::npos) {
+                std::string vol_suffix = stem.substr(last_dot + 1);
+                bool is_numeric = !vol_suffix.empty() && std::all_of(vol_suffix.begin(), vol_suffix.end(), ::isdigit);
+                if (is_numeric) {
+                    base_stem = stem.substr(0, last_dot);
+                }
             }
-            dbs[stem] += entry.file_size();
+            dbs[base_stem].total_bytes += entry.file_size();
+            dbs[base_stem].volume_stems.insert(stem);
         }
     }
 
-    for (const auto& [name, total_size] : dbs) {
+    for (const auto& [name, agg] : dbs) {
+        size_t vol_count = agg.volume_stems.size();
+        std::string label = format_file_size(agg.total_bytes);
+        if (vol_count > 1) {
+            label += " (toplam disk boyutu, " + std::to_string(vol_count) + " dosya/hacim)";
+        } else {
+            label += " (toplam disk boyutu)";
+        }
+
         result.push_back(DbInfo{
             .name = name,
             .description = name + " (NCBI BLAST+ Veritabanı)",
             .backend = "blastplus",
-            .size_info = format_file_size(total_size)
+            .size_info = std::move(label)
         });
     }
 

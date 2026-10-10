@@ -37,6 +37,8 @@ struct DatabaseInfo {
     size_t sequences{0};
     size_t total_length{0};
     uint32_t word_size{0};
+    uint64_t disk_bytes{0};
+    size_t num_volumes{1};
 };
 
 /**
@@ -54,7 +56,7 @@ public:
     /**
      * @brief Adds or replaces an in-memory database index with a given name.
      */
-    void add(std::string name, std::shared_ptr<DatabaseIndex> db_idx);
+    void add(std::string name, std::shared_ptr<DatabaseIndex> db_idx, uint64_t disk_bytes = 0);
 
     /**
      * @brief Retrieves a database index by name (thread-safe).
@@ -77,8 +79,12 @@ public:
     [[nodiscard]] size_t size() const;
 
 private:
+    struct Entry {
+        std::shared_ptr<DatabaseIndex> index;
+        uint64_t disk_bytes{0};
+    };
     mutable std::mutex mutex_;
-    std::unordered_map<std::string, std::shared_ptr<DatabaseIndex>> databases_;
+    std::unordered_map<std::string, Entry> databases_;
 };
 
 /**

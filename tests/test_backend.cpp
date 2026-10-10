@@ -100,10 +100,46 @@ TEST_CASE("BackendRegistry: registration and lookup", "[backend][registry]") {
     CHECK(avail[0]->name() == "local_engine");
 }
 
+namespace {
+
+struct TempDirRAII {
+    std::filesystem::path path;
+    TempDirRAII() {
+        path = std::filesystem::temp_directory_path() / ("blastcpp_test_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        std::filesystem::create_directories(path);
+    }
+    ~TempDirRAII() {
+        std::error_code ec;
+        std::filesystem::remove_all(path, ec);
+    }
+};
+
+} // anonymous namespace
+
 TEST_CASE("BlastPlusBackend: Parameter injection rejection", "[backend][blastplus][security]") {
+    TempDirRAII temp_fixture;
+    std::filesystem::path dummy_blastn = temp_fixture.path / "dummy_blastn.sh";
+    {
+        std::ofstream ofs(dummy_blastn);
+        ofs << "#!/bin/sh\n"
+            << "if [ \"$1\" = \"-version\" ]; then\n"
+            << "    echo \"BLASTN 2.12.0+\"\n"
+            << "    exit 0\n"
+            << "fi\n"
+            << "exit 0\n";
+    }
+#ifndef _WIN32
+    chmod(dummy_blastn.c_str(), 0755);
+#endif
+    {
+        std::ofstream(temp_fixture.path / "mock_db.nin");
+        std::ofstream(temp_fixture.path / "mock_db.nhr");
+        std::ofstream(temp_fixture.path / "mock_db.nsq");
+    }
+
     BlastPlusConfig cfg;
-    cfg.blastn_path = "blastn";
-    cfg.blastdb_dir = "data";
+    cfg.blastn_path = dummy_blastn.string();
+    cfg.blastdb_dir = temp_fixture.path.string();
     BlastPlusBackend backend(cfg);
 
     // Shell injection payloads
@@ -292,9 +328,13 @@ TEST_CASE("BlastPlusBackend: outfmt 15 JSON parser", "[backend][blastplus][parse
 
 TEST_CASE("BlastPlusBackend: Stub failure modes", "[backend][blastplus][stub]") {
 #ifndef _WIN32
-    const std::filesystem::path data_dir = get_test_data_dir();
-    // Create a stub script in temp directory
-    const std::filesystem::path stub_path = std::filesystem::temp_directory_path() / "blastn_stub.sh";
+    TempDirRAII temp_fixture;
+    const std::filesystem::path stub_path = temp_fixture.path / "blastn_stub.sh";
+    {
+        std::ofstream(temp_fixture.path / "mock_db.nin");
+        std::ofstream(temp_fixture.path / "mock_db.nhr");
+        std::ofstream(temp_fixture.path / "mock_db.nsq");
+    }
     
     SECTION("Stub non-zero exit sets error message") {
         {
@@ -311,12 +351,12 @@ TEST_CASE("BlastPlusBackend: Stub failure modes", "[backend][blastplus][stub]") 
 
         BlastPlusConfig cfg;
         cfg.blastn_path = stub_path.string();
-        cfg.blastdb_dir = data_dir;
+        cfg.blastdb_dir = temp_fixture.path.string();
         BlastPlusBackend backend(cfg);
 
-        // Submit query to lambda_phage (which exists)
+        // Submit query to mock_db
         auto queries = read_fasta(">q\nACGTACGTACGT");
-        std::string job_id = backend.submit("lambda_phage", queries, SearchParams{});
+        std::string job_id = backend.submit("mock_db", queries, SearchParams{});
 
         // Wait for background execution
         for (int i = 0; i < 50; ++i) {
@@ -329,8 +369,6 @@ TEST_CASE("BlastPlusBackend: Stub failure modes", "[backend][blastplus][stub]") 
         CHECK(st.status == JobStatus::Error);
         CHECK(st.error_message.find("BLAST+") != std::string::npos);
         CHECK_THROWS_AS(backend.fetch(job_id), std::runtime_error);
-
-        std::filesystem::remove(stub_path);
     }
 
     SECTION("Stub timeout is terminated and reported") {
@@ -341,19 +379,25 @@ TEST_CASE("BlastPlusBackend: Stub failure modes", "[backend][blastplus][stub]") 
                 << "    echo \"BLASTN 2.12.0+\"\n"
                 << "    exit 0\n"
                 << "fi\n"
-                << "sleep 10\n"
+                << "if [ -x /usr/bin/sleep ]; then\n"
+                << "    /usr/bin/sleep 10\n"
+                << "elif [ -x /bin/sleep ]; then\n"
+                << "    /bin/sleep 10\n"
+                << "else\n"
+                << "    while :; do :; done\n"
+                << "fi\n"
                 << "exit 0\n";
         }
         chmod(stub_path.c_str(), 0755);
 
         BlastPlusConfig cfg;
         cfg.blastn_path = stub_path.string();
-        cfg.blastdb_dir = data_dir;
+        cfg.blastdb_dir = temp_fixture.path.string();
         cfg.timeout_seconds = 1; // 1 second timeout
         BlastPlusBackend backend(cfg);
 
         auto queries = read_fasta(">q\nACGTACGTACGT");
-        std::string job_id = backend.submit("lambda_phage", queries, SearchParams{});
+        std::string job_id = backend.submit("mock_db", queries, SearchParams{});
 
         for (int i = 0; i < 100; ++i) {
             auto st = backend.poll(job_id);
@@ -364,8 +408,6 @@ TEST_CASE("BlastPlusBackend: Stub failure modes", "[backend][blastplus][stub]") 
         auto st = backend.poll(job_id);
         CHECK(st.status == JobStatus::Error);
         CHECK(st.error_message.find("zaman aşımı") != std::string::npos);
-
-        std::filesystem::remove(stub_path);
     }
 #endif
 }
@@ -378,18 +420,19 @@ TEST_CASE("BlastPlusBackend & LocalEngineBackend: Real alignment schema parity",
     BlastPlusBackend bp_backend(bp_cfg);
 
     if (!bp_backend.is_available().available) {
-        SUCCEED("blastn is not installed or available, skipping real execution test.");
-        return;
+        SKIP("blastn is not installed or available, skipping real execution test.");
     }
 
     if (!bp_backend.validate_db_name("lambda_phage")) {
-        SUCCEED("lambda_phage blastdb is not built, skipping real execution test.");
-        return;
+        SKIP("lambda_phage blastdb is not built, skipping real execution test.");
     }
 
     // Local engine backend setup
     auto db_reg = std::make_shared<DatabaseRegistry>();
     db_reg->load_directory(data_dir);
+    if (!db_reg->get("lambda_phage")) {
+        SKIP("lambda_phage local database is not built, skipping real execution test.");
+    }
     LocalEngineBackend local_backend(db_reg, 2);
 
     const std::string query_fasta = ">test_q Lambda phage fragment\nGGGCGGCGACCTCGCGGGTTTTCGCTATTTATGAAAATTTTCCGGTTTAAGGCGTTTCCGTTCTTCTTCGTCATAACTTAATGTTTTTATTTAAAATACCCTCTGAAAAGAAAGGAAACGACAGGTGCTGAAAGCGAGCTTTTTGGCCTCTGTCGTTTCCTTTCTCTGTTTTTGTCCGTGGAATGAACAATGGAAGTCAACAAAAAGCAGCTGGCTGACATTTTCGGTGCGAGTATCCGTACCATTCAGAACTGG";
@@ -446,4 +489,52 @@ TEST_CASE("BlastPlusBackend & LocalEngineBackend: Real alignment schema parity",
     std::string bp_json = format_json(bp_res);
     CHECK(local_json.find("\"backend\": \"local_engine\"") != std::string::npos);
     CHECK(bp_json.find("\"backend\": \"blastplus\"") != std::string::npos);
+}
+
+TEST_CASE("Database size_info: Multi-volume disk size and sequence label formatting", "[backend][db_info]") {
+    TempDirRAII temp_fixture;
+
+    {
+        std::ofstream(temp_fixture.path / "multi_db.00.nin") << std::string(1000, 'A');
+        std::ofstream(temp_fixture.path / "multi_db.00.nsq") << std::string(5000, 'B');
+        std::ofstream(temp_fixture.path / "multi_db.01.nin") << std::string(1000, 'C');
+        std::ofstream(temp_fixture.path / "multi_db.01.nsq") << std::string(5000, 'D');
+        std::ofstream(temp_fixture.path / "multi_db.nal") << std::string(200, 'E');
+        std::ofstream(temp_fixture.path / "single_db.nin") << std::string(1024, 'X');
+        std::ofstream(temp_fixture.path / "single_db.nsq") << std::string(2048, 'Y');
+    }
+
+    BlastPlusConfig cfg;
+    cfg.blastdb_dir = temp_fixture.path.string();
+    cfg.blastn_path = "blastn";
+    BlastPlusBackend backend(cfg);
+
+    auto list = backend.list_databases();
+    REQUIRE(list.size() == 2);
+
+    auto it_multi = std::find_if(list.begin(), list.end(), [](const DbInfo& d) { return d.name == "multi_db"; });
+    REQUIRE(it_multi != list.end());
+    CHECK(it_multi->size_info.find("toplam disk boyutu") != std::string::npos);
+    CHECK(it_multi->size_info.find("dosya/hacim") != std::string::npos);
+    CHECK(it_multi->size_info.find("11.9 KB") != std::string::npos);
+
+    auto it_single = std::find_if(list.begin(), list.end(), [](const DbInfo& d) { return d.name == "single_db"; });
+    REQUIRE(it_single != list.end());
+    CHECK(it_single->size_info.find("toplam disk boyutu") != std::string::npos);
+    CHECK(it_single->size_info.find("3.0 KB") != std::string::npos);
+
+    // Test LocalEngineBackend list_databases with disk_bytes
+    auto reg = std::make_shared<DatabaseRegistry>();
+    std::vector<SeqRecord> recs = {
+        SeqRecord{"seq1", "First", encode("ACGTACGTACGTACGT")},
+        SeqRecord{"seq2", "Second", encode("TGCATGCATGCATGCA")}
+    };
+    auto db_idx = std::make_shared<DatabaseIndex>(DatabaseIndex::build_from_records(recs, 11));
+    reg->add("test_local", db_idx, 1024 * 1024 * 5); // 5 MB disk
+
+    LocalEngineBackend local_backend(reg, 2);
+    auto local_list = local_backend.list_databases();
+    REQUIRE(local_list.size() == 1);
+    CHECK(local_list[0].size_info.find("32 bp (2 dizi") != std::string::npos);
+    CHECK(local_list[0].size_info.find("5.0 MB disk") != std::string::npos);
 }
