@@ -1,6 +1,6 @@
 {
   "blastn_path": "/usr/bin/blastn",
-  "blastdb_dir": "/root/blastdb",
+  "blastdb_dir": "data",
   "enabled_backends": [
     "local_engine",
     "blastplus",

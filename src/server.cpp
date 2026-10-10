@@ -421,7 +421,7 @@ void BlastServer::setup_routes() {
     svr_->set_post_routing_handler([this](const httplib::Request& req, httplib::Response& res) {
         res.set_header("X-Content-Type-Options", "nosniff");
         res.set_header("X-Frame-Options", "DENY");
-        res.set_header("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;");
+        res.set_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:;");
         if (!app_config_.server.cors_allowed_origins.empty()) {
             std::string origin = req.get_header_value("Origin");
             for (const auto& allowed : app_config_.server.cors_allowed_origins) {
@@ -569,14 +569,14 @@ void BlastServer::setup_routes() {
         auto backend = backend_registry_.get(backend_name);
         if (!backend) {
             res.status = 400;
-            res.set_content(nlohmann::json{{"error", "Bilinmeyen arama motoru: " + backend_name}}.dump(), "application/json; charset=utf-8");
+            res.set_content(nlohmann::json{{"error", "Bilinmeyen arama motoru"}}.dump(), "application/json; charset=utf-8");
             return;
         }
 
         auto avail = backend->is_available();
         if (!avail.available) {
             res.status = 400;
-            res.set_content(nlohmann::json{{"error", "Seçilen arama motoru kullanılamıyor: " + avail.reason}}.dump(), "application/json; charset=utf-8");
+            res.set_content(nlohmann::json{{"error", "Seçilen arama motoru kullanılamıyor"}}.dump(), "application/json; charset=utf-8");
             return;
         }
 
@@ -585,7 +585,7 @@ void BlastServer::setup_routes() {
 
         if (!is_valid_db_name(db_name)) {
             res.status = 400;
-            res.set_content(nlohmann::json{{"error", "Geçersiz veritabanı adı formatı: " + db_name}}.dump(), "application/json; charset=utf-8");
+            res.set_content(nlohmann::json{{"error", "Geçersiz veritabanı adı formatı"}}.dump(), "application/json; charset=utf-8");
             return;
         }
 
@@ -617,9 +617,9 @@ void BlastServer::setup_routes() {
             res.status = 400;
             res.set_content(nlohmann::json{{"error", "Geçersiz karakter bulundu"}}.dump(), "application/json; charset=utf-8");
             return;
-        } catch (const std::exception& e) {
+        } catch (const std::exception&) {
             res.status = 400;
-            res.set_content(nlohmann::json{{"error", std::string("Geçersiz dizi: ") + e.what()}}.dump(), "application/json; charset=utf-8");
+            res.set_content(nlohmann::json{{"error", "Geçersiz dizi formatı"}}.dump(), "application/json; charset=utf-8");
             return;
         }
 
@@ -652,13 +652,13 @@ void BlastServer::setup_routes() {
             auto db_idx = db_registry_->get(db_name);
             if (!db_idx) {
                 res.status = 400;
-                res.set_content(nlohmann::json{{"error", "Belirtilen veritabanı bulunamadı: " + db_name}}.dump(), "application/json; charset=utf-8");
+                res.set_content(nlohmann::json{{"error", "Belirtilen veritabanı bulunamadı"}}.dump(), "application/json; charset=utf-8");
                 return;
             }
         } else if (backend_name == "blastplus") {
             if (!blastplus_backend_->validate_db_name(db_name)) {
                 res.status = 400;
-                res.set_content(nlohmann::json{{"error", "Belirtilen BLAST+ veritabanı bulunamadı: " + db_name}}.dump(), "application/json; charset=utf-8");
+                res.set_content(nlohmann::json{{"error", "Belirtilen BLAST+ veritabanı bulunamadı"}}.dump(), "application/json; charset=utf-8");
                 return;
             }
         }
@@ -859,6 +859,7 @@ void BlastServer::setup_routes() {
             }
             if (info.rtoe > 0) {
                 resp["rtoe"] = info.rtoe;
+                resp["rtoe_warning"] = info.rtoe_warning;
             }
             if (!info.web_url.empty()) {
                 resp["web_url"] = info.web_url;

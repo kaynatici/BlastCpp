@@ -121,6 +121,7 @@ if(BUILD_TESTING)
         tests/test_ncbi_remote.cpp
         tests/test_part11c.cpp
         tests/test_part12b.cpp
+        tests/test_part12c.cpp
     )
 
     target_link_libraries(blastcpp_tests PRIVATE

@@ -1,6 +1,7 @@
 /**
  * blastcpp - Web Frontend JavaScript
  * Pure vanilla JavaScript with no external dependencies.
+ * Hardened for strict Content Security Policy (no inline styles/scripts, no innerHTML).
  */
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -14,6 +15,14 @@ document.addEventListener('DOMContentLoaded', () => {
 // ----------------------------------------------------
 // Utility Helpers
 // ----------------------------------------------------
+
+function show(el) {
+    if (el) el.classList.remove('d-none');
+}
+
+function hide(el) {
+    if (el) el.classList.add('d-none');
+}
 
 function getScoreColor(bitScore) {
     if (bitScore >= 200) return '#dc2626'; // Red
@@ -96,17 +105,18 @@ function initIndexPage() {
     const btnSample = document.getElementById('btn-sample');
     const btnClear = document.getElementById('btn-clear');
     const btnSubmit = document.getElementById('btn-submit');
+    const btnSubmitText = document.getElementById('btn-submit-text') || btnSubmit;
     const errorBanner = document.getElementById('error-banner');
     const errorMsg = document.getElementById('error-message');
 
     function showError(msg) {
         errorMsg.textContent = msg;
-        errorBanner.style.display = 'flex';
+        show(errorBanner);
         window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
     function clearError() {
-        errorBanner.style.display = 'none';
+        hide(errorBanner);
         errorMsg.textContent = '';
     }
 
@@ -117,10 +127,15 @@ function initIndexPage() {
     function updateDatabasesDropdown() {
         const selectedBackendName = backendSelect ? backendSelect.value : 'local_engine';
         const backendObj = backendsData.find(b => b.name === selectedBackendName);
-        dbSelect.innerHTML = '';
+        dbSelect.replaceChildren();
 
         if (!backendObj || !Array.isArray(backendObj.databases) || backendObj.databases.length === 0) {
-            dbSelect.innerHTML = '<option value="" disabled selected>Yüklü veritabanı bulunamadı</option>';
+            const opt = document.createElement('option');
+            opt.value = '';
+            opt.disabled = true;
+            opt.selected = true;
+            opt.textContent = 'Yüklü veritabanı bulunamadı';
+            dbSelect.appendChild(opt);
             dbDetails.textContent = 'Lütfen hedef dizine veritabanı ekleyiniz.';
             return;
         }
@@ -144,7 +159,7 @@ function initIndexPage() {
         .then(backends => {
             backendsData = backends;
             if (backendSelect) {
-                backendSelect.innerHTML = '';
+                backendSelect.replaceChildren();
                 let firstAvailable = null;
 
                 backends.forEach(b => {
@@ -173,9 +188,14 @@ function initIndexPage() {
             fetch('/api/databases')
                 .then(res => res.json())
                 .then(dbs => {
-                    dbSelect.innerHTML = '';
+                    dbSelect.replaceChildren();
                     if (!Array.isArray(dbs) || dbs.length === 0) {
-                        dbSelect.innerHTML = '<option value="" disabled selected>Yüklü veritabanı bulunamadı</option>';
+                        const opt = document.createElement('option');
+                        opt.value = '';
+                        opt.disabled = true;
+                        opt.selected = true;
+                        opt.textContent = 'Yüklü veritabanı bulunamadı';
+                        dbSelect.appendChild(opt);
                         dbDetails.textContent = 'Lütfen veri dizinine veritabanı ekleyiniz.';
                         return;
                     }
@@ -214,16 +234,14 @@ function initIndexPage() {
         queryStats.textContent = `${bases.toLocaleString()} baz girildi (Maksimum 100.000 baz)`;
     });
 
-    // Sample Query button (provides authentic matching sequence based on selected database)
+    // Sample Query button
     btnSample.addEventListener('click', () => {
         clearError();
         const selectedDb = dbSelect.value || '';
         if (selectedDb.includes('lambda')) {
-            queryInput.value = `>lambda_phage_sample Enterobacteria phage lambda segment (NC_001416.1)
-GGGCGGCGACCTCGCGGGTTTTCGCTATTTATGAAAATTTTCCGGTTTAAGGCGTTTCCGTTCTTCTTCGTCATAACTTAATGTTTTTATTTAAAATACCCTCTGAAAAGAAAGGAAACGACAGGTGCTGAAAGCGAGCTTTTTGGCCTCTGTCGTTTCCTTTCTCTGTTTTTGTCCGTGGAATGAACAATGGAAGTCAACAAAAAGCAGCTGGCTGACATTTTCGGTGCGAGTATCCGTACCATTCAGAACTGG`;
+            queryInput.value = `>lambda_phage_sample Enterobacteria phage lambda segment (NC_001416.1)\nGGGCGGCGACCTCGCGGGTTTTCGCTATTTATGAAAATTTTCCGGTTTAAGGCGTTTCCGTTCTTCTTCGTCATAACTTAATGTTTTTATTTAAAATACCCTCTGAAAAGAAAGGAAACGACAGGTGCTGAAAGCGAGCTTTTTGGCCTCTGTCGTTTCCTTTCTCTGTTTTTGTCCGTGGAATGAACAATGGAAGTCAACAAAAAGCAGCTGGCTGACATTTTCGGTGCGAGTATCCGTACCATTCAGAACTGG`;
         } else {
-            queryInput.value = `>ecoli_k12_thrA_sample Escherichia coli K-12 thrA gene segment
-AGCTTTTCATTCTGACTGCAACGGGCAATATGTCTCTGTGTGGATTAAAAAAAGAGTGTCTGATAGCAGCTTCTGAACTGGTTACCTGCCGTGAGTAAATTAAAATTTTATTGACTTAGGTCACTAAATACTTTAACCAATATAGGCATAGCGCACAGACAGATAAAAATTACAGAGTACACAACATCCATGAAACGCATTAGCACCACCATTACCACCACCATCACCATTACCACAGGTAACGGTGCGGGCTG`;
+            queryInput.value = `>ecoli_k12_thrA_sample Escherichia coli K-12 thrA gene segment\nAGCTTTTCATTCTGACTGCAACGGGCAATATGTCTCTGTGTGGATTAAAAAAAGAGTGTCTGATAGCAGCTTCTGAACTGGTTACCTGCCGTGAGTAAATTAAAATTTTATTGACTTAGGTCACTAAATACTTTAACCAATATAGGCATAGCGCACAGACAGATAAAAATTACAGAGTACACAACATCCATGAAACGCATTAGCACCACCATTACCACCACCATCACCATTACCACAGGTAACGGTGCGGGCTG`;
         }
         queryInput.dispatchEvent(new Event('input'));
     });
@@ -297,7 +315,7 @@ AGCTTTTCATTCTGACTGCAACGGGCAATATGTCTCTGTGTGGATTAAAAAAAGAGTGTCTGATAGCAGCTTCTGAACTG
         };
 
         btnSubmit.disabled = true;
-        btnSubmit.innerHTML = 'Arama Başlatılıyor...';
+        btnSubmitText.textContent = 'Arama Başlatılıyor...';
 
         fetch('/api/blast', {
             method: 'POST',
@@ -325,7 +343,7 @@ AGCTTTTCATTCTGACTGCAACGGGCAATATGTCTCTGTGTGGATTAAAAAAAGAGTGTCTGATAGCAGCTTCTGAACTG
         .catch((err) => {
             showError(err.message);
             btnSubmit.disabled = false;
-            btnSubmit.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg> BLAST Arama Yap`;
+            btnSubmitText.textContent = 'BLAST Arama Yap';
         });
     });
 }
@@ -352,9 +370,9 @@ function initResultsPage() {
     const jobMetaText = document.getElementById('job-meta-text');
 
     if (!jobId) {
-        loadingCard.style.display = 'none';
+        hide(loadingCard);
         errorCardMsg.textContent = 'Geçersiz veya eksik iş kimliği (Job ID).';
-        errorCard.style.display = 'block';
+        show(errorCard);
         return;
     }
 
@@ -381,15 +399,15 @@ function initResultsPage() {
             .then(res => res.json())
             .then(() => {
                 clearInterval(pollInterval);
-                loadingCard.style.display = 'none';
+                hide(loadingCard);
                 errorCardMsg.textContent = 'Arama işlemi kullanıcı tarafından iptal edildi.';
-                errorCard.style.display = 'block';
+                show(errorCard);
             })
             .catch(() => {
                 clearInterval(pollInterval);
-                loadingCard.style.display = 'none';
+                hide(loadingCard);
                 errorCardMsg.textContent = 'Arama işlemi iptal edildi.';
-                errorCard.style.display = 'block';
+                show(errorCard);
             });
     }
 
@@ -398,7 +416,7 @@ function initResultsPage() {
     if (btnRtoeContinue) {
         btnRtoeContinue.addEventListener('click', () => {
             rtoeDismissed = true;
-            if (rtoeWarningAlert) rtoeWarningAlert.style.display = 'none';
+            if (rtoeWarningAlert) hide(rtoeWarningAlert);
         });
     }
 
@@ -419,7 +437,7 @@ function initResultsPage() {
                 const ncbiInfoBox = document.getElementById('ncbi-info-box');
                 if (ncbiInfoBox) {
                     if (job.rid) {
-                        ncbiInfoBox.style.display = 'block';
+                        show(ncbiInfoBox);
                         const ridEl = document.getElementById('ncbi-rid');
                         const linkEl = document.getElementById('ncbi-link');
                         const rtoeEl = document.getElementById('ncbi-rtoe');
@@ -431,19 +449,19 @@ function initResultsPage() {
                             if (job.rtoe >= 3600) durStr = `~${(job.rtoe / 3600).toFixed(1).replace('.', ',')} saat (${job.rtoe} sn)`;
                             else if (job.rtoe >= 60) durStr = `~${Math.round(job.rtoe / 60)} dakika (${job.rtoe} sn)`;
                             rtoeEl.textContent = durStr;
-                            if (rtoeBox) rtoeBox.style.display = 'block';
+                            if (rtoeBox) show(rtoeBox);
                         } else if (rtoeBox) {
-                            rtoeBox.style.display = 'none';
+                            hide(rtoeBox);
                         }
                     } else {
-                        ncbiInfoBox.style.display = 'none';
+                        hide(ncbiInfoBox);
                     }
                 }
 
                 // RTOE Warning banner if queue wait is long (> 10 min, i.e., 600s)
                 if (job.rtoe && job.rtoe > 600 && !rtoeDismissed) {
                     if (rtoeWarningAlert) {
-                        rtoeWarningAlert.style.display = 'block';
+                        show(rtoeWarningAlert);
                         let durStr = '';
                         if (job.rtoe >= 3600) {
                             durStr = `~${(job.rtoe / 3600).toFixed(1).replace('.', ',')} saat`;
@@ -461,20 +479,20 @@ function initResultsPage() {
                     loadFinalResults(jobId);
                 } else if (job.status === 'error') {
                     clearInterval(pollInterval);
-                    loadingCard.style.display = 'none';
+                    hide(loadingCard);
                     if (job.stage === 'İptal edildi') {
                         errorCardMsg.textContent = 'Arama işlemi kullanıcı tarafından iptal edildi.';
                     } else {
                         errorCardMsg.textContent = 'Hizalama hesaplanırken hata oluştu: ' + (job.error || 'Bilinmeyen hata');
                     }
-                    errorCard.style.display = 'block';
+                    show(errorCard);
                 }
             })
             .catch(err => {
                 clearInterval(pollInterval);
-                loadingCard.style.display = 'none';
+                hide(loadingCard);
                 errorCardMsg.textContent = 'Bağlantı hatası: ' + err.message;
-                errorCard.style.display = 'block';
+                show(errorCard);
             });
     }
 
@@ -490,8 +508,8 @@ function loadFinalResults(jobId) {
         })
         .then(data => {
             currentResultsData = data;
-            document.getElementById('loading-card').style.display = 'none';
-            document.getElementById('results-view').style.display = 'block';
+            hide(document.getElementById('loading-card'));
+            show(document.getElementById('results-view'));
 
             renderSummary(data);
             renderGraphicSummary(data);
@@ -499,9 +517,9 @@ function loadFinalResults(jobId) {
             renderAlignments(data);
         })
         .catch(err => {
-            document.getElementById('loading-card').style.display = 'none';
+            hide(document.getElementById('loading-card'));
             document.getElementById('error-card-msg').textContent = 'Sonuç ayrıştırma hatası: ' + err.message;
-            document.getElementById('error-card').style.display = 'block';
+            show(document.getElementById('error-card'));
         });
 }
 
@@ -530,7 +548,10 @@ function renderSummary(data) {
         engName = data.backend;
     }
     if (engineElem) {
-        engineElem.innerHTML = `<span class="badge ${badgeClass}">${engName}</span>`;
+        const span = document.createElement('span');
+        span.className = `badge ${badgeClass}`;
+        span.textContent = engName;
+        engineElem.replaceChildren(span);
     }
 
     const hitCount = q.hits ? q.hits.length : 0;
@@ -574,11 +595,14 @@ function renderSummary(data) {
 
 function renderGraphicSummary(data) {
     const container = document.getElementById('svg-container');
-    container.innerHTML = '';
+    container.replaceChildren();
 
     const q = (data.queries && data.queries.length > 0) ? data.queries[0] : null;
     if (!q || !q.hits || q.hits.length === 0) {
-        container.innerHTML = '<p style="padding: 1.5rem; color: var(--text-muted); text-align: center;">Eşleşen dizi bulunamadı.</p>';
+        const p = document.createElement('p');
+        p.className = 'empty-msg';
+        p.textContent = 'Eşleşen dizi bulunamadı.';
+        container.appendChild(p);
         return;
     }
 
@@ -700,11 +724,17 @@ function renderGraphicSummary(data) {
 
 function renderHitsTable(data) {
     const tbody = document.getElementById('hits-tbody');
-    tbody.innerHTML = '';
+    tbody.replaceChildren();
 
     const q = (data.queries && data.queries.length > 0) ? data.queries[0] : null;
     if (!q || !q.hits || q.hits.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; color: var(--text-muted); padding: 2rem;">Eşleşen hedef dizi bulunamadı.</td></tr>';
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.colSpan = 8;
+        td.className = 'empty-table-cell';
+        td.textContent = 'Eşleşen hedef dizi bulunamadı.';
+        tr.appendChild(td);
+        tbody.appendChild(tr);
         return;
     }
 
@@ -741,16 +771,53 @@ function renderHitsTable(data) {
     sortedHits.forEach((hit) => {
         const hitIdx = q.hits.indexOf(hit);
         const tr = document.createElement('tr');
-        tr.innerHTML = `
-            <td><a href="#hit-${hitIdx}"><strong>${escapeHtml(hit.subject_id)}</strong></a></td>
-            <td style="max-width: 300px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeHtml(hit.subject_description || '')}">${escapeHtml(hit.subject_description || '-')}</td>
-            <td>${hit.max_score}</td>
-            <td>${hit.total_score}</td>
-            <td>${hit.query_coverage.toFixed(1)}%</td>
-            <td><strong>${formatEvalue(hit.lowest_evalue)}</strong></td>
-            <td>${hit.percent_identity.toFixed(2)}%</td>
-            <td><a href="#hit-${hitIdx}" class="btn btn-secondary btn-sm">Görüntüle</a></td>
-        `;
+
+        // Column 1: ID
+        const tdId = document.createElement('td');
+        const aId = document.createElement('a');
+        aId.href = `#hit-${hitIdx}`;
+        const strongId = document.createElement('strong');
+        strongId.textContent = hit.subject_id;
+        aId.appendChild(strongId);
+        tdId.appendChild(aId);
+
+        // Column 2: Description
+        const tdDesc = document.createElement('td');
+        tdDesc.className = 'table-desc-cell';
+        tdDesc.title = hit.subject_description || '';
+        tdDesc.textContent = hit.subject_description || '-';
+
+        // Column 3: Max Score
+        const tdMax = document.createElement('td');
+        tdMax.textContent = hit.max_score;
+
+        // Column 4: Total Score
+        const tdTot = document.createElement('td');
+        tdTot.textContent = hit.total_score;
+
+        // Column 5: Coverage
+        const tdCov = document.createElement('td');
+        tdCov.textContent = `${hit.query_coverage.toFixed(1)}%`;
+
+        // Column 6: E-value
+        const tdEval = document.createElement('td');
+        const strongEval = document.createElement('strong');
+        strongEval.textContent = formatEvalue(hit.lowest_evalue);
+        tdEval.appendChild(strongEval);
+
+        // Column 7: % Identity
+        const tdPid = document.createElement('td');
+        tdPid.textContent = `${hit.percent_identity.toFixed(2)}%`;
+
+        // Column 8: View Button
+        const tdView = document.createElement('td');
+        const aView = document.createElement('a');
+        aView.href = `#hit-${hitIdx}`;
+        aView.className = 'btn btn-secondary btn-sm';
+        aView.textContent = 'Görüntüle';
+        tdView.appendChild(aView);
+
+        tr.append(tdId, tdDesc, tdMax, tdTot, tdCov, tdEval, tdPid, tdView);
         tbody.appendChild(tr);
     });
 
@@ -762,7 +829,7 @@ function renderHitsTable(data) {
                 currentSortAsc = !currentSortAsc;
             } else {
                 currentSortCol = col;
-                currentSortAsc = (col === 'evalue' || col === 'id' || col === 'desc') ? true : false;
+                currentSortAsc = (col === 'evalue');
             }
             renderHitsTable(data);
         };
@@ -775,11 +842,14 @@ function renderHitsTable(data) {
 
 function renderAlignments(data) {
     const container = document.getElementById('alignments-container');
-    container.innerHTML = '';
+    container.replaceChildren();
 
     const q = (data.queries && data.queries.length > 0) ? data.queries[0] : null;
     if (!q || !q.hits || q.hits.length === 0) {
-        container.innerHTML = '<p style="color: var(--text-muted); text-align: center; padding: 2rem;">Hizalama bulunamadı.</p>';
+        const p = document.createElement('p');
+        p.className = 'empty-msg';
+        p.textContent = 'Hizalama bulunamadı.';
+        container.appendChild(p);
         return;
     }
 
@@ -790,15 +860,21 @@ function renderAlignments(data) {
 
         const header = document.createElement('div');
         header.className = 'alignment-header';
-        header.innerHTML = `
-            <div class="alignment-subject-id">> ${escapeHtml(hit.subject_id)}</div>
-            <div class="alignment-subject-desc">${escapeHtml(hit.subject_description || '')} &bull; Uzunluk = ${(hit.subject_length || 0).toLocaleString()} bp</div>
-        `;
+
+        const idDiv = document.createElement('div');
+        idDiv.className = 'alignment-subject-id';
+        idDiv.textContent = `> ${hit.subject_id}`;
+
+        const descDiv = document.createElement('div');
+        descDiv.className = 'alignment-subject-desc';
+        descDiv.textContent = `${hit.subject_description || ''} • Uzunluk = ${(hit.subject_length || 0).toLocaleString()} bp`;
+
+        header.append(idDiv, descDiv);
         block.appendChild(header);
 
         (hit.hsps || []).forEach((hsp, hspIdx) => {
             const hspEl = document.createElement('div');
-            hspEl.style.marginBottom = '1.5rem';
+            hspEl.className = 'mb-4';
 
             const alignLen = hsp.query_seq ? hsp.query_seq.length : (hsp.query_end - hsp.query_start + 1);
             const pident = (alignLen > 0) ? ((hsp.identities * 100.0) / alignLen) : 0;
@@ -806,21 +882,33 @@ function renderAlignments(data) {
 
             const stats = document.createElement('div');
             stats.className = 'hsp-stats-grid';
-            stats.innerHTML = `
-                <div class="hsp-stat">HSP <strong>#${hspIdx + 1}</strong></div>
-                <div class="hsp-stat">Skor = <strong>${hsp.bit_score.toFixed(1)} bits</strong> (${hsp.score})</div>
-                <div class="hsp-stat">Expect = <strong>${formatEvalue(hsp.evalue)}</strong></div>
-                <div class="hsp-stat">Kimlik = <strong>${hsp.identities}/${alignLen} (${pident.toFixed(1)}%)</strong></div>
-                <div class="hsp-stat">Boşluklar = <strong>${hsp.gaps}/${alignLen} (${gapPct.toFixed(1)}%)</strong></div>
-                <div class="hsp-stat">İplikçik = <strong>${hsp.strand}</strong></div>
-            `;
+
+            const makeStat = (prefix, val, suffix = '') => {
+                const item = document.createElement('div');
+                item.className = 'hsp-stat';
+                item.append(document.createTextNode(`${prefix} `));
+                const st = document.createElement('strong');
+                st.textContent = val;
+                item.appendChild(st);
+                if (suffix) item.append(document.createTextNode(suffix));
+                return item;
+            };
+
+            stats.append(
+                makeStat('HSP', `#${hspIdx + 1}`),
+                makeStat('Skor =', `${hsp.bit_score.toFixed(1)} bits`, ` (${hsp.score})`),
+                makeStat('Expect =', formatEvalue(hsp.evalue)),
+                makeStat('Kimlik =', `${hsp.identities}/${alignLen} (${pident.toFixed(1)}%)`),
+                makeStat('Boşluklar =', `${hsp.gaps}/${alignLen} (${gapPct.toFixed(1)}%)`),
+                makeStat('İplikçik =', hsp.strand)
+            );
             hspEl.appendChild(stats);
 
             // Monospace alignment rows (60 columns each)
             if (hsp.query_seq && hsp.subj_seq && hsp.midline) {
                 const codeDiv = document.createElement('div');
                 codeDiv.className = 'alignment-code';
-                codeDiv.innerHTML = formatPairwiseAlignmentText(hsp);
+                codeDiv.appendChild(formatPairwiseAlignmentNode(hsp));
                 hspEl.appendChild(codeDiv);
             }
 
@@ -831,7 +919,7 @@ function renderAlignments(data) {
     });
 }
 
-function formatPairwiseAlignmentText(hsp) {
+function formatPairwiseAlignmentNode(hsp) {
     const qSeq = hsp.query_seq;
     const sSeq = hsp.subj_seq;
     const mSeq = hsp.midline;
@@ -841,7 +929,7 @@ function formatPairwiseAlignmentText(hsp) {
     let sCurr = hsp.subj_start;
     const isPlus = (hsp.strand === 'Plus/Plus' || hsp.strand === 'Plus');
 
-    let out = '';
+    const fragment = document.createDocumentFragment();
     const blockSize = 60;
 
     for (let offset = 0; offset < alignLen; offset += blockSize) {
@@ -871,45 +959,52 @@ function formatPairwiseAlignmentText(hsp) {
         }
         qCurr = (qBases > 0) ? (qEnd + 1) : qCurr;
 
-        // Pad line header
         const qLabel = 'Query'.padEnd(6, ' ');
         const sLabel = 'Sbjct'.padEnd(6, ' ');
         const qStartStr = String(qStart).padStart(6, ' ');
         const sStartStr = String(sStart).padStart(6, ' ');
 
-        out += `${qLabel}  ${qStartStr}  ${highlightAlignString(qChunk)}  ${qEnd}\n`;
-        out += `${' '.repeat(16)}${escapeHtml(mChunk)}\n`;
-        out += `${sLabel}  ${sStartStr}  ${highlightAlignString(sChunk)}  ${sEnd}\n\n`;
+        // 1. Query line
+        fragment.appendChild(document.createTextNode(`${qLabel}  ${qStartStr}  `));
+        appendHighlightedSequence(fragment, qChunk);
+        fragment.appendChild(document.createTextNode(`  ${qEnd}\n`));
+
+        // 2. Midline
+        fragment.appendChild(document.createTextNode(`${' '.repeat(16)}${mChunk}\n`));
+
+        // 3. Sbjct line
+        fragment.appendChild(document.createTextNode(`${sLabel}  ${sStartStr}  `));
+        appendHighlightedSequence(fragment, sChunk);
+        fragment.appendChild(document.createTextNode(`  ${sEnd}\n\n`));
     }
 
-    return out;
+    return fragment;
 }
 
-function highlightAlignString(seq) {
-    let res = '';
-    for (const ch of seq) {
+function appendHighlightedSequence(parent, seq) {
+    let textBuf = '';
+    for (let i = 0; i < seq.length; ++i) {
+        const ch = seq[i];
         if (ch === '-') {
-            res += `<span class="align-gap">${ch}</span>`;
+            if (textBuf.length > 0) {
+                parent.appendChild(document.createTextNode(textBuf));
+                textBuf = '';
+            }
+            const span = document.createElement('span');
+            span.className = 'align-gap';
+            span.textContent = '-';
+            parent.appendChild(span);
         } else {
-            res += escapeHtml(ch);
+            textBuf += ch;
         }
     }
-    return res;
+    if (textBuf.length > 0) {
+        parent.appendChild(document.createTextNode(textBuf));
+    }
 }
-
-function escapeHtml(str) {
-    if (!str) return '';
-    return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#039;');
-}
-
 
 // ----------------------------------------------------
-// 5. Compare Backends (Karşılaştır) Feature
+// 6. Compare Backends (Karşılaştır) Feature
 // ----------------------------------------------------
 
 function setupCompareModal(currentData) {
@@ -927,16 +1022,16 @@ function setupCompareModal(currentData) {
     if (!btnCompare || !modal) return;
 
     btnCompare.onclick = () => {
-        selectStep.style.display = 'block';
-        runningStep.style.display = 'none';
-        resultsStep.style.display = 'none';
-        modal.style.display = 'block';
+        show(selectStep);
+        hide(runningStep);
+        hide(resultsStep);
+        show(modal);
 
         // Fetch backends
         fetch('/api/backends')
             .then(res => res.json())
             .then(backends => {
-                backendSelect.innerHTML = '';
+                backendSelect.replaceChildren();
                 const currentBackend = currentData.backend || 'local_engine';
                 let hasOption = false;
 
@@ -963,13 +1058,17 @@ function setupCompareModal(currentData) {
                 updateNcbiWarning();
             })
             .catch(() => {
-                backendSelect.innerHTML = '<option value="">Motor listesi alınamadı</option>';
+                backendSelect.replaceChildren();
+                const opt = document.createElement('option');
+                opt.value = '';
+                opt.textContent = 'Motor listesi alınamadı';
+                backendSelect.appendChild(opt);
                 btnStartCompare.disabled = true;
             });
     };
 
     function closeModal() {
-        modal.style.display = 'none';
+        hide(modal);
     }
 
     if (btnClose) btnClose.onclick = closeModal;
@@ -977,9 +1076,9 @@ function setupCompareModal(currentData) {
 
     function updateNcbiWarning() {
         if (backendSelect && backendSelect.value === 'ncbi_remote') {
-            if (ncbiWarn) ncbiWarn.style.display = 'block';
+            if (ncbiWarn) show(ncbiWarn);
         } else {
-            if (ncbiWarn) ncbiWarn.style.display = 'none';
+            if (ncbiWarn) hide(ncbiWarn);
         }
     }
 
@@ -992,8 +1091,8 @@ function setupCompareModal(currentData) {
             const targetBackend = backendSelect.value;
             if (!targetBackend) return;
 
-            selectStep.style.display = 'none';
-            runningStep.style.display = 'block';
+            hide(selectStep);
+            show(runningStep);
 
             const queryObj = currentData.queries && currentData.queries.length > 0 ? currentData.queries[0] : null;
             if (!queryObj) {
@@ -1017,8 +1116,8 @@ function setupCompareModal(currentData) {
             if (!savedQuery) {
                 savedQuery = prompt('Karşılaştırma için lütfen sorgu dizinizi (FASTA veya nükleotid dizisi) giriniz:');
                 if (!savedQuery || !savedQuery.trim()) {
-                    runningStep.style.display = 'none';
-                    selectStep.style.display = 'block';
+                    hide(runningStep);
+                    show(selectStep);
                     return;
                 }
             }
@@ -1046,8 +1145,8 @@ function setupCompareModal(currentData) {
                 pollCompareJob(submitRes.job_id, currentData, targetBackend);
             })
             .catch(err => {
-                runningStep.style.display = 'none';
-                selectStep.style.display = 'block';
+                hide(runningStep);
+                show(selectStep);
                 alert('Karşılaştırma başlatılamadı: ' + err.message);
             });
         };
@@ -1072,19 +1171,19 @@ function pollCompareJob(jobId, baseData, targetBackend) {
                     fetch(`/api/jobs/${encodeURIComponent(jobId)}/result?format=json`)
                         .then(r => r.json())
                         .then(newData => {
-                            runningStep.style.display = 'none';
-                            resultsStep.style.display = 'block';
+                            hide(runningStep);
+                            show(resultsStep);
                             renderComparisonResults(baseData, newData, targetBackend);
                         });
                 } else if (job.status === 'error') {
                     clearInterval(pollInterval);
-                    runningStep.style.display = 'none';
+                    hide(runningStep);
                     alert('Karşılaştırma hatası: ' + (job.error || 'Bilinmeyen hata'));
                 }
             })
             .catch(err => {
                 clearInterval(pollInterval);
-                runningStep.style.display = 'none';
+                hide(runningStep);
                 alert('Bağlantı hatası: ' + err.message);
             });
     }, 1000);
@@ -1098,15 +1197,14 @@ function renderComparisonResults(dataA, dataB, backendBName) {
 
     const nameA = dataA.backend || 'local_engine';
     if (thA) thA.textContent = `${nameA} (Mevcut)`;
-    if (thB) thB.textContent = `${backendBName} (Karşılaştırılan)`;
+    if (thB) thB.textContent = backendBName;
 
-    const hitsA = (dataA.queries && dataA.queries[0] && dataA.queries[0].hits) ? dataA.queries[0].hits : [];
-    const hitsB = (dataB.queries && dataB.queries[0] && dataB.queries[0].hits) ? dataB.queries[0].hits : [];
+    const hitsA = (dataA.queries && dataA.queries.length > 0 && dataA.queries[0].hits) ? dataA.queries[0].hits : [];
+    const hitsB = (dataB.queries && dataB.queries.length > 0 && dataB.queries[0].hits) ? dataB.queries[0].hits : [];
 
     const mapA = new Map();
-    hitsA.forEach(h => mapA.set(h.subject_id, h));
-
     const mapB = new Map();
+    hitsA.forEach(h => mapA.set(h.subject_id, h));
     hitsB.forEach(h => mapB.set(h.subject_id, h));
 
     const allSubjectIds = new Set([...mapA.keys(), ...mapB.keys()]);
@@ -1116,20 +1214,22 @@ function renderComparisonResults(dataA, dataB, backendBName) {
     let totalScoreRatio = 0;
     let totalIdentDiff = 0;
 
-    tbody.innerHTML = '';
+    tbody.replaceChildren();
 
     allSubjectIds.forEach(subId => {
         const hA = mapA.get(subId);
         const hB = mapB.get(subId);
 
         const tr = document.createElement('tr');
-        let statusBadge = '';
+        let badgeText = '';
+        let badgeClass = 'badge';
         let scoreRatioStr = '-';
         let identDiffStr = '-';
 
         if (hA && hB) {
             mutualCount++;
-            statusBadge = '<span class="badge badge-success">Ortak Eşleşme</span>';
+            badgeClass = 'badge badge-success';
+            badgeText = 'Ortak Eşleşme';
             const ratio = (hB.best_bit_score > 0) ? (hA.best_bit_score / hB.best_bit_score) : 1.0;
             totalScoreRatio += ratio;
             scoreRatioStr = ratio.toFixed(3);
@@ -1138,23 +1238,40 @@ function renderComparisonResults(dataA, dataB, backendBName) {
             identDiffStr = idDiff.toFixed(2) + '%';
         } else if (hA) {
             onlyACount++;
-            statusBadge = `<span class="badge badge-primary">Yalnızca ${nameA}</span>`;
+            badgeClass = 'badge badge-primary';
+            badgeText = `Yalnızca ${nameA}`;
         } else {
             onlyBCount++;
-            statusBadge = `<span class="badge badge-warning">Yalnızca ${backendBName}</span>`;
+            badgeClass = 'badge badge-warning';
+            badgeText = `Yalnızca ${backendBName}`;
         }
 
         const scoreA = hA ? `${hA.best_bit_score.toFixed(1)} bit (E: ${formatEvalue(hA.lowest_evalue)})` : '-';
         const scoreB = hB ? `${hB.best_bit_score.toFixed(1)} bit (E: ${formatEvalue(hB.lowest_evalue)})` : '-';
 
-        tr.innerHTML = `
-            <td style="font-weight: 600; font-family: monospace;">${subId}</td>
-            <td>${scoreA}</td>
-            <td>${scoreB}</td>
-            <td>${statusBadge}</td>
-            <td>${identDiffStr}</td>
-            <td>${scoreRatioStr}</td>
-        `;
+        const tdSub = document.createElement('td');
+        tdSub.className = 'align-mono';
+        tdSub.textContent = subId;
+
+        const tdScoreA = document.createElement('td');
+        tdScoreA.textContent = scoreA;
+
+        const tdScoreB = document.createElement('td');
+        tdScoreB.textContent = scoreB;
+
+        const tdBadge = document.createElement('td');
+        const badgeSpan = document.createElement('span');
+        badgeSpan.className = badgeClass;
+        badgeSpan.textContent = badgeText;
+        tdBadge.appendChild(badgeSpan);
+
+        const tdIdent = document.createElement('td');
+        tdIdent.textContent = identDiffStr;
+
+        const tdRatio = document.createElement('td');
+        tdRatio.textContent = scoreRatioStr;
+
+        tr.append(tdSub, tdScoreA, tdScoreB, tdBadge, tdIdent, tdRatio);
         tbody.appendChild(tr);
     });
 
@@ -1163,22 +1280,24 @@ function renderComparisonResults(dataA, dataB, backendBName) {
     const avgScoreRatio = mutualCount > 0 ? (totalScoreRatio / mutualCount).toFixed(3) : '-';
     const avgIdentDiff = mutualCount > 0 ? (totalIdentDiff / mutualCount).toFixed(2) + '%' : '-';
 
-    metricsContainer.innerHTML = `
-        <div class="card" style="padding: 0.75rem;">
-            <div style="font-size: 0.75rem; color: var(--text-muted);">Jaccard Benzerliği</div>
-            <div style="font-size: 1.25rem; font-weight: 700; color: #16a34a;">${(jaccard * 100).toFixed(1)}%</div>
-        </div>
-        <div class="card" style="padding: 0.75rem;">
-            <div style="font-size: 0.75rem; color: var(--text-muted);">Ortak Eşleşme</div>
-            <div style="font-size: 1.25rem; font-weight: 700; color: #2563eb;">${mutualCount} / ${unionCount}</div>
-        </div>
-        <div class="card" style="padding: 0.75rem;">
-            <div style="font-size: 0.75rem; color: var(--text-muted);">Ortalama Skor Oranı</div>
-            <div style="font-size: 1.25rem; font-weight: 700;">${avgScoreRatio}</div>
-        </div>
-        <div class="card" style="padding: 0.75rem;">
-            <div style="font-size: 0.75rem; color: var(--text-muted);">Ortalama % Kimlik Farkı</div>
-            <div style="font-size: 1.25rem; font-weight: 700;">${avgIdentDiff}</div>
-        </div>
-    `;
+    metricsContainer.replaceChildren();
+    const createMetricCard = (title, val, colorClass = '') => {
+        const card = document.createElement('div');
+        card.className = 'card p-3';
+        const t = document.createElement('div');
+        t.className = 'metric-card-title';
+        t.textContent = title;
+        const v = document.createElement('div');
+        v.className = ('metric-card-val ' + colorClass).trim();
+        v.textContent = val;
+        card.append(t, v);
+        return card;
+    };
+
+    metricsContainer.append(
+        createMetricCard('Jaccard Benzerliği', `${(jaccard * 100).toFixed(1)}%`, 'metric-green'),
+        createMetricCard('Ortak Eşleşme', `${mutualCount} / ${unionCount}`, 'metric-blue'),
+        createMetricCard('Ortalama Skor Oranı', avgScoreRatio),
+        createMetricCard('Ortalama % Kimlik Farkı', avgIdentDiff)
+    );
 }

@@ -22,7 +22,7 @@
     </header>
 
     <main class="container">
-        <div id="error-banner" class="alert alert-danger" style="display: none;" role="alert">
+        <div id="error-banner" class="alert alert-danger d-none" role="alert">
             <span id="error-message"></span>
         </div>
 
@@ -40,13 +40,13 @@
                     <div class="form-hint" id="query-stats">0 baz girildi (Maksimum 100.000 baz)</div>
                 </div>
 
-                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+                <div class="toolbar-row">
                     <div class="btn-group">
-                        <label for="file-upload" class="btn btn-secondary btn-sm" style="margin: 0; cursor: pointer;">
+                        <label for="file-upload" class="btn btn-secondary btn-sm m-0 cursor-pointer">
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
                             FASTA Dosyası Yükle
                         </label>
-                        <input type="file" id="file-upload" accept=".fasta,.fa,.fna,.txt" style="display: none;">
+                        <input type="file" id="file-upload" accept=".fasta,.fa,.fna,.txt" class="d-none">
                         <button type="button" id="btn-sample" class="btn btn-secondary btn-sm">
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><circle cx="11.5" cy="14.5" r="2.5"></circle><path d="M13.25 16.25L16 19"></path></svg>
                             Örnek Sorgu
@@ -138,9 +138,9 @@
                         </div>
                     </div>
 
-                    <div class="form-group" style="margin-top: 1rem;">
-                        <label style="display: inline-flex; align-items: center; gap: 0.5rem; cursor: pointer; font-size: 0.875rem; font-weight: 500;">
-                            <input type="checkbox" id="param-dust" checked style="width: 16px; height: 16px;">
+                    <div class="form-group mt-3">
+                        <label class="checkbox-label">
+                            <input type="checkbox" id="param-dust" checked class="checkbox-input">
                             DUST Düşük Karmaşıklık Filtresini Etkinleştir (Tohumlama aşamasında basit tekrarları maskeler)
                         </label>
                     </div>
@@ -148,10 +148,10 @@
             </details>
 
             <!-- Submit Button Card -->
-            <div style="display: flex; justify-content: flex-end; gap: 1rem; align-items: center;">
-                <button type="submit" id="btn-submit" class="btn btn-primary" style="padding: 0.75rem 2rem; font-size: 1rem;">
+            <div class="submit-row">
+                <button type="submit" id="btn-submit" class="btn btn-primary btn-submit">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                    BLAST Arama Yap
+                    <span id="btn-submit-text">BLAST Arama Yap</span>
                 </button>
             </div>
         </form>

@@ -25,37 +25,37 @@
 
     <main class="container">
         <!-- Loading State Card -->
-        <div id="loading-card" class="card" style="text-align: center; padding: 3rem 1.5rem;">
-            <h2 style="font-size: 1.25rem; font-weight: 700; margin-bottom: 0.5rem;" id="status-heading">Arama İşleniyor...</h2>
-            <p id="status-text" style="color: var(--text-muted); font-size: 0.875rem;">Lütfen bekleyiniz, hizalama hesaplanıyor.</p>
+        <div id="loading-card" class="card card-loading">
+            <h2 class="status-heading" id="status-heading">Arama İşleniyor...</h2>
+            <p id="status-text" class="status-subtext">Lütfen bekleyiniz, hizalama hesaplanıyor.</p>
             
-            <div style="max-width: 500px; margin: 1.5rem auto 0.5rem auto;">
+            <div class="progress-wrapper">
                 <div class="progress-container">
                     <div id="progress-bar" class="progress-bar"></div>
                 </div>
-                <div style="display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--text-muted);">
+                <div class="progress-labels">
                     <span id="stage-text">Aşama: Başlatılıyor</span>
                     <span id="percent-text">0%</span>
                 </div>
-                <div id="ncbi-info-box" style="display: none; margin-top: 1rem; padding: 0.75rem; background: var(--bg-hover); border-radius: 6px; font-size: 0.875rem; text-align: left;">
+                <div id="ncbi-info-box" class="ncbi-info-box d-none">
                     <div>NCBI İstek Kimliği (RID): <strong id="ncbi-rid">-</strong> (<a id="ncbi-link" href="#" target="_blank" rel="noopener noreferrer">NCBI Sayfasında Aç</a>)</div>
-                    <div id="ncbi-rtoe-box" style="color: var(--text-muted); font-size: 0.75rem; margin-top: 0.25rem;">Tahmini Bekleme Süresi (RTOE): <span id="ncbi-rtoe">-</span></div>
-                    <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.25rem; font-style: italic;">Bu arama NCBI sunucularında çalışır, süre kuyruk yoğunluğuna bağlıdır.</div>
+                    <div id="ncbi-rtoe-box" class="ncbi-rtoe-box">Tahmini Bekleme Süresi (RTOE): <span id="ncbi-rtoe">-</span></div>
+                    <div class="ncbi-info-notice">Bu arama NCBI sunucularında çalışır, süre kuyruk yoğunluğuna bağlıdır.</div>
                 </div>
 
                 <!-- RTOE Warning Box -->
-                <div id="rtoe-warning-alert" class="alert alert-warning" style="display: none; margin-top: 1.25rem; text-align: left;">
-                    <strong style="display: block; margin-bottom: 0.25rem;">NCBI Sunucu Kuyruğu Yoğun</strong>
+                <div id="rtoe-warning-alert" class="alert alert-warning rtoe-alert d-none">
+                    <strong class="d-block mb-1">NCBI Sunucu Kuyruğu Yoğun</strong>
                     <div id="rtoe-warning-msg">NCBI yoğun, tahmini süre beklenenden uzun. Beklemek ister misiniz?</div>
-                    <div style="margin-top: 0.75rem; display: flex; gap: 0.5rem;">
+                    <div class="rtoe-actions">
                         <button id="btn-rtoe-cancel" class="btn btn-danger btn-sm">Aramayı İptal Et</button>
                         <button id="btn-rtoe-continue" class="btn btn-secondary btn-sm">Beklemeye Devam Et</button>
                     </div>
                 </div>
 
                 <!-- Loading Cancel Button -->
-                <div style="margin-top: 1.5rem;">
-                    <button id="btn-cancel-job" class="btn btn-danger btn-sm" style="display: inline-flex; align-items: center; gap: 0.4rem;">
+                <div class="cancel-row">
+                    <button id="btn-cancel-job" class="btn btn-danger btn-sm btn-inline-icon">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>
                         Aramayı İptal Et
                     </button>
@@ -64,8 +64,8 @@
         </div>
 
         <!-- Error State Card -->
-        <div id="error-card" class="card" style="display: none;">
-            <div class="alert alert-danger" style="margin-bottom: 1rem;">
+        <div id="error-card" class="card d-none">
+            <div class="alert alert-danger mb-3">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
                 <div id="error-card-msg">Bir hata oluştu.</div>
             </div>
@@ -73,15 +73,15 @@
         </div>
 
         <!-- Results Section (Hidden until Done) -->
-        <div id="results-view" style="display: none;">
+        <div id="results-view" class="d-none">
             <!-- Actions Toolbar -->
-            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.5rem;">
+            <div class="results-header-row">
                 <div>
-                    <h2 style="font-size: 1.5rem; font-weight: 700; color: var(--text-main);">BLAST Arama Sonuçları</h2>
-                    <p style="font-size: 0.875rem; color: var(--text-muted);" id="job-meta-text">İş Kimliği: -</p>
+                    <h2 class="results-title">BLAST Arama Sonuçları</h2>
+                    <p class="job-meta-text" id="job-meta-text">İş Kimliği: -</p>
                 </div>
                 <div class="btn-group">
-                    <button id="btn-compare" class="btn btn-primary btn-sm" style="display: inline-flex; align-items: center; gap: 0.4rem;">
+                    <button id="btn-compare" class="btn btn-primary btn-sm btn-inline-icon">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 3 21 3 21 8"></polyline><line x1="4" y1="20" x2="21" y2="3"></line><polyline points="21 16 21 21 16 21"></polyline><line x1="15" y1="15" x2="21" y2="21"></line><line x1="4" y1="4" x2="9" y2="9"></line></svg>
                         Karşılaştır
                     </button>
@@ -109,7 +109,7 @@
                 <div class="summary-grid">
                     <div class="summary-item">
                         <div class="summary-item-label">Sorgu Tanımı</div>
-                        <div class="summary-item-value" id="summary-query-id" style="font-size: 1rem; word-break: break-all;">-</div>
+                        <div class="summary-item-value break-all" id="summary-query-id">-</div>
                     </div>
                     <div class="summary-item">
                         <div class="summary-item-label">Sorgu Uzunluğu</div>
@@ -117,18 +117,18 @@
                     </div>
                     <div class="summary-item">
                         <div class="summary-item-label">Veritabanı</div>
-                        <div class="summary-item-value" id="summary-db-name" style="font-size: 1rem;">-</div>
+                        <div class="summary-item-value fs-base" id="summary-db-name">-</div>
                     </div>
                     <div class="summary-item">
                         <div class="summary-item-label">Arama Motoru</div>
-                        <div class="summary-item-value" id="summary-engine" style="font-size: 1rem;">-</div>
+                        <div class="summary-item-value fs-base" id="summary-engine">-</div>
                     </div>
                     <div class="summary-item">
                         <div class="summary-item-label">Toplam Eşleşen Dizi</div>
                         <div class="summary-item-value" id="summary-hit-count">0</div>
                     </div>
                 </div>
-                <div id="summary-params-box" style="margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid var(--border); font-size: 0.8125rem; color: var(--text-muted); display: flex; flex-wrap: wrap; gap: 1rem;">
+                <div id="summary-params-box" class="summary-params-box">
                     <div><strong>Kelime Boyutu (k):</strong> <span id="param-k">-</span></div>
                     <div><strong>E-Değeri Eşiği:</strong> <span id="param-evalue">-</span></div>
                     <div><strong>Eşleşme/Uyuşmazlık:</strong> <span id="param-scores">+2 / -3</span></div>
@@ -144,7 +144,7 @@
                     Grafiksel Özet (Dağılım Haritası)
                 </div>
                 <div class="graphic-legend">
-                    <span style="color: var(--text-muted); font-size: 0.75rem; text-transform: uppercase;">Bit Skoru Renk Skalası:</span>
+                    <span class="legend-title">Bit Skoru Renk Skalası:</span>
                     <span class="legend-item"><span class="legend-color score-lt-40"></span> &lt;40</span>
                     <span class="legend-item"><span class="legend-color score-40-50"></span> 40–50</span>
                     <span class="legend-item"><span class="legend-color score-50-80"></span> 50–80</span>
@@ -193,8 +193,8 @@
             </div>
 
             <!-- Attribution Footnote Card -->
-            <div id="results-footnote" class="card" style="margin-top: 1.5rem; font-size: 0.875rem; color: var(--text-muted); background: var(--bg-hover);">
-                <div style="display: flex; align-items: center; gap: 0.5rem;">
+            <div id="results-footnote" class="card results-footnote">
+                <div class="footnote-content">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
                     <span id="footnote-text">Bu sonuç kendi motorumuzla üretilmiştir.</span>
                 </div>
@@ -202,37 +202,37 @@
         </div>
 
         <!-- Comparison Modal -->
-        <div id="compare-modal" class="modal" style="display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); overflow-y: auto;">
-            <div class="card" style="max-width: 850px; margin: 4% auto; position: relative;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.75rem;">
-                    <h3 style="font-size: 1.25rem; font-weight: 700; margin: 0;">Motor Karşılaştırması (Karşılaştır)</h3>
-                    <button id="btn-close-compare" style="background: none; border: none; font-size: 1.5rem; cursor: pointer; color: var(--text-muted);">&times;</button>
+        <div id="compare-modal" class="modal modal-overlay d-none">
+            <div class="card modal-dialog">
+                <div class="modal-header">
+                    <h3 class="modal-title">Motor Karşılaştırması (Karşılaştır)</h3>
+                    <button id="btn-close-compare" class="modal-close-btn">&times;</button>
                 </div>
                 
                 <div id="compare-select-step">
-                    <p style="font-size: 0.875rem; color: var(--text-muted);">Bu sorguyu diğer bir BLAST motoru ile çalıştırıp sonuçları yan yana karşılaştırabilirsiniz.</p>
-                    <div style="margin-top: 1rem;">
-                        <label for="compare-backend-select" class="form-label" style="font-weight: 600; display: block; margin-bottom: 0.25rem;">Karşılaştırılacak Motor:</label>
-                        <select id="compare-backend-select" class="form-control" style="width: 100%; padding: 0.5rem; border: 1px solid var(--border); border-radius: 4px;"></select>
+                    <p class="modal-desc">Bu sorguyu diğer bir BLAST motoru ile çalıştırıp sonuçları yan yana karşılaştırabilirsiniz.</p>
+                    <div class="mt-3">
+                        <label for="compare-backend-select" class="form-label d-block mb-1 fw-600">Karşılaştırılacak Motor:</label>
+                        <select id="compare-backend-select" class="form-control"></select>
                     </div>
-                    <div id="compare-ncbi-warning" class="alert alert-warning" style="display: none; margin-top: 1rem;">
+                    <div id="compare-ncbi-warning" class="alert alert-warning mt-3 d-none">
                         <strong>Dikkat:</strong> NCBI Remote araması gerçek NCBI sunucularına istek gönderir ve günlük kotanızdan harcar. Yoğunluğa bağlı olarak bekleme süresi uzayabilir.
                     </div>
-                    <div style="margin-top: 1.5rem; display: flex; justify-content: flex-end; gap: 0.5rem;">
+                    <div class="modal-footer">
                         <button id="btn-cancel-compare-modal" class="btn btn-secondary">Vazgeç</button>
                         <button id="btn-start-compare" class="btn btn-primary">Karşılaştırmayı Başlat</button>
                     </div>
                 </div>
 
-                <div id="compare-running-step" style="display: none; text-align: center; padding: 2rem;">
-                    <div class="progress-container" style="max-width: 400px; margin: 0 auto 1rem auto;">
+                <div id="compare-running-step" class="compare-step d-none text-center p-4">
+                    <div class="progress-container max-w-400 mx-auto mb-3">
                         <div id="compare-progress-bar" class="progress-bar"></div>
                     </div>
-                    <p id="compare-stage-text" style="font-size: 0.875rem; color: var(--text-muted);">Diğer motor çalıştırılıyor, lütfen bekleyiniz...</p>
+                    <p id="compare-stage-text" class="status-subtext">Diğer motor çalıştırılıyor, lütfen bekleyiniz...</p>
                 </div>
 
-                <div id="compare-results-step" style="display: none;">
-                    <div id="compare-summary-metrics" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; text-align: center;"></div>
+                <div id="compare-results-step" class="compare-step d-none">
+                    <div id="compare-summary-metrics" class="compare-metrics-grid"></div>
                     <div class="table-responsive">
                         <table class="results-table" id="compare-table">
                             <thead>

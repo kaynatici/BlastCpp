@@ -643,7 +643,7 @@ JobHandle LocalEngineBackend::submit(
     params.validate();
     auto db_idx = registry_->get(db_name);
     if (!db_idx) {
-        throw std::invalid_argument("Belirtilen veritabanı bulunamadı: " + db_name);
+        throw std::invalid_argument("Belirtilen veritabanı bulunamadı");
     }
     return job_manager_->submit_job(std::move(db_name), std::move(query_records), params, db_idx);
 }
@@ -651,7 +651,7 @@ JobHandle LocalEngineBackend::submit(
 JobStatusInfo LocalEngineBackend::poll(const JobHandle& handle) {
     auto job = job_manager_->get_job(handle);
     if (!job) {
-        throw std::runtime_error("İş bulunamadı: " + handle);
+        throw std::runtime_error("İş bulunamadı");
     }
 
     JobStatusInfo info;
@@ -669,7 +669,7 @@ JobStatusInfo LocalEngineBackend::poll(const JobHandle& handle) {
 SearchResult LocalEngineBackend::fetch(const JobHandle& handle) {
     auto job = job_manager_->get_job(handle);
     if (!job) {
-        throw std::runtime_error("İş bulunamadı: " + handle);
+        throw std::runtime_error("İş bulunamadı");
     }
 
     auto st = job->status.load();
@@ -867,7 +867,7 @@ JobHandle BlastPlusBackend::submit(
     }
 
     if (!validate_db_name(db_name)) {
-        throw std::invalid_argument("Belirtilen BLAST+ veritabanı bulunamadı veya adı geçersiz: " + db_name);
+        throw std::invalid_argument("Belirtilen BLAST+ veritabanı bulunamadı veya adı geçersiz");
     }
 
     if (query_records.empty()) {
@@ -1174,7 +1174,7 @@ JobStatusInfo BlastPlusBackend::poll(const JobHandle& handle) {
     std::lock_guard<std::mutex> lock(jobs_mutex_);
     auto it = jobs_.find(handle);
     if (it == jobs_.end()) {
-        throw std::runtime_error("İş bulunamadı: " + handle);
+        throw std::runtime_error("İş bulunamadı");
     }
     const auto& job = it->second;
     JobStatusInfo info;
@@ -1195,7 +1195,7 @@ SearchResult BlastPlusBackend::fetch(const JobHandle& handle) {
         std::lock_guard<std::mutex> lock(jobs_mutex_);
         auto it = jobs_.find(handle);
         if (it == jobs_.end()) {
-            throw std::runtime_error("İş bulunamadı: " + handle);
+            throw std::runtime_error("İş bulunamadı");
         }
         job = it->second;
     }

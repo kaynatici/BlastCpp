@@ -420,6 +420,7 @@ JobStatusInfo NcbiRemoteBackend::poll(const JobHandle& handle) {
     info.error_message = job->error_message;
     info.rid = job->rid;
     info.rtoe = job->rtoe;
+    info.rtoe_warning = (job->rtoe > 600);
     if (!job->rid.empty()) {
         info.web_url = "https://blast.ncbi.nlm.nih.gov/Blast.cgi?CMD=Get&RID=" + job->rid;
     }
@@ -803,9 +804,9 @@ static std::string format_rtoe_turkish(int rtoe) {
         std::string s(buf);
         auto p = s.find('.');
         if (p != std::string::npos) s[p] = ',';
-        return s;
+        return s + " (" + std::to_string(rtoe) + " sn)";
     } else if (rtoe >= 60) {
-        return "~" + std::to_string(rtoe / 60) + " dk";
+        return "~" + std::to_string(rtoe / 60) + " dk (" + std::to_string(rtoe) + " sn)";
     } else {
         return "~" + std::to_string(rtoe) + " sn";
     }
@@ -961,6 +962,12 @@ void NcbiRemoteBackend::worker_loop() {
         cli.set_read_timeout(30, 0);
 
         // 1. If RID is empty -> perform CMD=Put
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (job_to_process->status == JobStatus::Error && job_to_process->stage == "İptal edildi") {
+                continue;
+            }
+        }
         if (job_to_process->rid.empty()) {
             wait_global_rate_limit();
             record_request();
@@ -1007,7 +1014,7 @@ void NcbiRemoteBackend::worker_loop() {
                     std::lock_guard<std::mutex> lock(mutex_);
                     job_to_process->status = JobStatus::Error;
                     job_to_process->stage = "Hata";
-                    job_to_process->error_message = "NCBI iş gönderme yanıtı anlaşılamadı: " + (error.empty() ? res->body.substr(0, 200) : error);
+                    job_to_process->error_message = "NCBI iş gönderme yanıtı anlaşılamadı";
                     save_jobs_state_locked();
                 }
             } else {
@@ -1059,6 +1066,17 @@ void NcbiRemoteBackend::worker_loop() {
         if (res->status == 429 || res->status == 503) {
             std::lock_guard<std::mutex> lock(mutex_);
             job_to_process->retry_count++;
+            if (job_to_process->retry_count > 5) {
+                job_to_process->status = JobStatus::Error;
+                job_to_process->stage = "Hata";
+                if (res->status == 429) {
+                    job_to_process->error_message = "NCBI istek sınırı aşıldı (HTTP 429: Çok fazla istek), lütfen daha sonra tekrar deneyiniz";
+                } else {
+                    job_to_process->error_message = "NCBI sunucuları geçici olarak hizmet veremiyor (HTTP 503: Servis Kullanılamıyor), lütfen bekleyiniz";
+                }
+                save_jobs_state_locked();
+                continue;
+            }
             double base_backoff = (config_.min_poll_interval_seconds < 1.0) ? config_.min_poll_interval_seconds : 10.0;
             double raw_backoff = std::min(120.0, base_backoff * std::pow(2.0, job_to_process->retry_count));
             static thread_local std::mt19937 rng(std::random_device{}());

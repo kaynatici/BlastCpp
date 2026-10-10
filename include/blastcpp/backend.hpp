@@ -47,6 +47,7 @@ struct JobStatusInfo {
     std::string error_message;
     std::string rid;
     int rtoe{0};
+    bool rtoe_warning{false};
     std::string web_url;
     double search_time_ms{0.0};
 };
