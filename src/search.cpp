@@ -328,6 +328,55 @@ QueryResult search(
         return result;
     }
 
+    // 6. Wide-window re-extension for qualifying HSPs
+    // To bridge high-divergence valleys (e.g. 20% divergence indels/mutations) matching BLAST+
+    // two-stage gapped extension (-xdrop_gap preliminary -> -xdrop_gap_final wide), re-extend
+    // qualifying HSPs that do not span the full query in a wide window.
+    bool any_reextended = false;
+    const auto orig_query_rc = reverse_complement(query_record.codes);
+
+    for (auto& h : filtered_hsps) {
+        if (h.query_end - h.query_start < q_len) {
+            std::span<const uint8_t> q_span = (h.strand == Strand::Plus)
+                ? std::span<const uint8_t>(query_record.codes)
+                : std::span<const uint8_t>(orig_query_rc);
+            std::span<const uint8_t> s_span = db.sequence(h.subj_idx);
+
+            Hsp seed = h;
+            if (h.strand == Strand::Minus) {
+                seed.query_start = q_len - h.query_end;
+                seed.query_end = q_len - h.query_start;
+            }
+
+            GappedOptions wide_opts;
+            wide_opts.scoring = params.scoring;
+            wide_opts.band_width = params.band_width;
+            wide_opts.flank = std::max(params.max_flank, static_cast<int32_t>(q_len));
+            wide_opts.max_flank = wide_opts.flank;
+            wide_opts.max_expansions = 0;
+
+            auto reext = align_gapped_banded(q_span, s_span, seed, wide_opts);
+            if (reext.has_value() && reext->score > h.score) {
+                const auto saved_subj_idx = h.subj_idx;
+                h = std::move(*reext);
+                h.subj_idx = saved_subj_idx;
+                if (h.strand == Strand::Minus) {
+                    const size_t rc_start = h.query_start;
+                    const size_t rc_end = h.query_end;
+                    h.query_start = q_len - rc_end;
+                    h.query_end = q_len - rc_start;
+                }
+                h.bit_score = compute_bit_score(h.score, karlin_params);
+                h.evalue = compute_evalue(h.score, eff.m_eff, eff.n_eff, karlin_params);
+                any_reextended = true;
+            }
+        }
+    }
+
+    if (any_reextended) {
+        remove_overlapping_hsps(filtered_hsps, params.max_overlap_fraction);
+    }
+
     // 6. Group HSPs by subject sequence index
     std::map<size_t, std::vector<Hsp>> subject_groups;
     for (auto& h : filtered_hsps) {

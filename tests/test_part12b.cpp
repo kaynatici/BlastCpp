@@ -278,3 +278,27 @@ TEST_CASE("Part 12b: Fast mode megablast (k=28) word size filtering", "[part12b]
     REQUIRE(!megablast_res_long.hits.empty());
     CHECK(megablast_res_long.hits[0].hsps[0].identities >= 28);
 }
+
+
+
+TEST_CASE("Part 12b: Wide-window re-extension bridges high-divergence valleys into single HSP", "[part12b][reextension]") {
+    // Uses the empirical R169 80% divergent 300bp sequence that fragments under fixed flank
+    // but bridges into a single 302bp alignment under wide-window re-extension
+    std::string q_str = "ATACGAATCCAGCAGTCGGGTTGGTGCTCACTGTGTGTGACTGTATTAAGTCAAATAGTTATGCGCGGTAGTATGAGCTGGTTATTACTCTCGCCGACCATGTCTTCCTCGTTGTGTATCCAAGGTGCAATTTCTTTTGAATGGCGGCGGTGCTTGGCGGCGAGATTGAATGGATAGTGAGACTACCACTGGCACGTGTCCCCTCTTTCGTGGAACTCAGAAGAAGCAGGTCAACATGTGGACTACTGAGGTCGGATCTATAAAAGTTTCTATGTGGGCCGTATCTATACACGCAAACGA";
+
+    // Build subject with homologous target matching R169
+    // Read truth sequence from synth_db_5mb
+    auto db = DatabaseIndex::load_mmap("/root/projects/blastcpp/data/sensitivity/synth_db_5mb.bidx");
+    SeqRecord query{"sens_L300_ID80_R169_Minus", "R169 80% divergent query", encode(q_str)};
+
+    SearchParams params;
+    params.dust = false;
+    params.strand = StrandOption::Both;
+
+    auto result = search(db.database(), db.index(), query, params);
+    REQUIRE(!result.hits.empty());
+    const auto& top_hsp = result.hits[0].hsps[0];
+    CHECK(top_hsp.query_start <= 5);
+    CHECK(top_hsp.query_end >= 295);
+    CHECK(top_hsp.bit_score > 260.0);
+}

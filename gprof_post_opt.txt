@@ -1,0 +1,757 @@
+Flat profile:
+
+Each sample counts as 0.01 seconds.
+  %   cumulative   self              self     total           
+ time   seconds   seconds    calls   s/call   s/call  name    
+ 91.71      6.53     6.53   108882     0.00     0.00  blastcpp::align_gapped_banded(std::span<unsigned char const, 18446744073709551615ul>, std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Hsp const&, blastcpp::GappedOptions const&)
+  4.35      6.84     0.31   108912     0.00     0.00  blastcpp::extend_seed_ungapped(std::span<unsigned char const, 18446744073709551615ul>, std::span<unsigned char const, 18446744073709551615ul>, unsigned int, unsigned int, unsigned int, blastcpp::ScoringScheme const&, int, blastcpp::Strand)
+  1.97      6.98     0.14        6     0.02     0.03  blastcpp::find_seed_hits(std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Database const&, blastcpp::WordIndex const&)
+  0.56      7.02     0.04        6     0.01     1.10  blastcpp::extend_hsps_gapped(std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Database const&, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > const&, blastcpp::GappedOptions const&)
+  0.42      7.05     0.03   145607     0.00     0.00  blastcpp::Database::global_to_local_hint(unsigned int, unsigned long&) const
+  0.28      7.07     0.02       15     0.00     0.00  std::_Temporary_buffer<__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, blastcpp::Hsp>::_Temporary_buffer(__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, long)
+  0.14      7.08     0.01   217790     0.00     0.00  blastcpp::Database::sequence(unsigned long) const
+  0.14      7.09     0.01   217440     0.00     0.00  blastcpp::Hsp::Hsp(blastcpp::Hsp const&)
+  0.14      7.10     0.01       92     0.00     0.00  blastcpp::search_ungapped_both_strands(std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::ExtensionOptions const&)
+  0.14      7.11     0.01        9     0.00     0.00  blastcpp::remove_overlapping_hsps(std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> >&, double)
+  0.14      7.12     0.01        6     0.00     1.18  blastcpp::(anonymous namespace)::run_strand_search(std::span<unsigned char const, 18446744073709551615ul>, std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SearchParams const&, blastcpp::Strand)
+  0.00      7.12     0.00   655202     0.00     0.00  std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::basic_string(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >&&)
+  0.00      7.12     0.00   326322     0.00     0.00  std::__detail::_Map_base<unsigned long, std::pair<unsigned long const, std::vector<unsigned long, std::allocator<unsigned long> > >, std::allocator<std::pair<unsigned long const, std::vector<unsigned long, std::allocator<unsigned long> > > >, std::__detail::_Select1st, std::equal_to<unsigned long>, std::hash<unsigned long>, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_hash, std::__detail::_Prime_rehash_policy, std::__detail::_Hashtable_traits<false, false, true>, true>::operator[](unsigned long const&)
+  0.00      7.12     0.00   272710     0.00     0.00  blastcpp::Hsp::Hsp(blastcpp::Hsp&&)
+  0.00      7.12     0.00   220306     0.00     0.00  std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_dispose()
+  0.00      7.12     0.00   108912     0.00     0.00  blastcpp::Hsp::~Hsp()
+  0.00      7.12     0.00   108884     0.00     0.00  blastcpp::build_cigar[abi:cxx11](std::basic_string_view<char, std::char_traits<char> >, std::basic_string_view<char, std::char_traits<char> >)
+  0.00      7.12     0.00   108884     0.00     0.00  blastcpp::build_midline[abi:cxx11](std::basic_string_view<char, std::char_traits<char> >, std::basic_string_view<char, std::char_traits<char> >)
+  0.00      7.12     0.00   108720     0.00     0.00  blastcpp::compute_evalue(long, double, double, blastcpp::KarlinParams const&)
+  0.00      7.12     0.00   108720     0.00     0.00  blastcpp::compute_bit_score(long, blastcpp::KarlinParams const&)
+  0.00      7.12     0.00    53678     0.00     0.00  void std::__pop_heap<__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::Hsp const&, blastcpp::Hsp const&)#1}> >(__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::Hsp const&, blastcpp::Hsp const&)#1}>&)
+  0.00      7.12     0.00     5880     0.00     0.00  blastcpp::WordIndex::lookup(unsigned long) const
+  0.00      7.12     0.00     3265     0.00     0.00  std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::push_back(char)
+  0.00      7.12     0.00      133     0.00     0.00  std::_Hashtable<unsigned long, std::pair<unsigned long const, std::vector<unsigned long, std::allocator<unsigned long> > >, std::allocator<std::pair<unsigned long const, std::vector<unsigned long, std::allocator<unsigned long> > > >, std::__detail::_Select1st, std::equal_to<unsigned long>, std::hash<unsigned long>, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_hash, std::__detail::_Prime_rehash_policy, std::__detail::_Hashtable_traits<false, false, true> >::_M_rehash(unsigned long, unsigned long const&)
+  0.00      7.12     0.00       66     0.00     0.00  std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> >::~vector()
+  0.00      7.12     0.00       63     0.00     0.00  std::thread::_State_impl<std::thread::_Invoker<std::tuple<blastcpp::search_all(blastcpp::DatabaseIndex const&, std::vector<blastcpp::SeqRecord, std::allocator<blastcpp::SeqRecord> > const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda()#1}> > >::~_State_impl()
+  0.00      7.12     0.00       33     0.00     0.00  blastcpp::SubjectHit::SubjectHit(blastcpp::SubjectHit&&)
+  0.00      7.12     0.00       33     0.00     0.00  std::filesystem::__cxx11::path::~path()
+  0.00      7.12     0.00       28     0.00     0.00  void blastcpp::(anonymous namespace)::read_span<unsigned int>(std::istream&, std::span<unsigned int, 18446744073709551615ul>)
+  0.00      7.12     0.00       17     0.00     0.00  blastcpp::to_string[abi:cxx11](blastcpp::StrandOption)
+  0.00      7.12     0.00       15     0.00     0.00  blastcpp::Database::~Database()
+  0.00      7.12     0.00       15     0.00     0.00  std::filesystem::__cxx11::path::path(std::filesystem::__cxx11::path const&)
+  0.00      7.12     0.00       14     0.00     0.00  blastcpp::WordIndex::~WordIndex()
+  0.00      7.12     0.00       12     0.00     0.00  std::vector<std::basic_string_view<char, std::char_traits<char> >, std::allocator<std::basic_string_view<char, std::char_traits<char> > > >::~vector()
+  0.00      7.12     0.00       11     0.00     0.00  std::basic_string_view<char, std::char_traits<char> >::compare(std::basic_string_view<char, std::char_traits<char> >) const
+  0.00      7.12     0.00        9     0.00     0.00  blastcpp::SubjectHit::~SubjectHit()
+  0.00      7.12     0.00        9     0.00     0.00  blastcpp::format_evalue[abi:cxx11](double)
+  0.00      7.12     0.00        9     0.00     0.00  blastcpp::Database::Database(blastcpp::Database&&)
+  0.00      7.12     0.00        9     0.00     0.00  blastcpp::WordIndex::WordIndex(blastcpp::WordIndex&&)
+  0.00      7.12     0.00        9     0.00     0.00  blastcpp::Database::description(unsigned long) const
+  0.00      7.12     0.00        9     0.00     0.00  blastcpp::Database::id(unsigned long) const
+  0.00      7.12     0.00        9     0.00     0.00  blastcpp::Database::seq_len(unsigned long) const
+  0.00      7.12     0.00        9     0.00     0.00  std::_Sp_counted_base<(__gnu_cxx::_Lock_policy)2>::_M_release()
+  0.00      7.12     0.00        9     0.00     0.00  std::vector<unsigned char, std::allocator<unsigned char> >::~vector()
+  0.00      7.12     0.00        9     0.00     0.00  std::_Rb_tree_iterator<std::pair<unsigned long const, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > > > std::_Rb_tree<unsigned long, std::pair<unsigned long const, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, std::_Select1st<std::pair<unsigned long const, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > > >, std::less<unsigned long>, std::allocator<std::pair<unsigned long const, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > > > >::_M_emplace_hint_unique<std::piecewise_construct_t const&, std::tuple<unsigned long const&>, std::tuple<> >(std::_Rb_tree_const_iterator<std::pair<unsigned long const, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > > >, std::piecewise_construct_t const&, std::tuple<unsigned long const&>&&, std::tuple<>&&)
+  0.00      7.12     0.00        9     0.00     0.00  void std::__insertion_sort<__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::Hsp const&, blastcpp::Hsp const&)#1}> >(__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::Hsp const&, blastcpp::Hsp const&)#1}>)
+  0.00      7.12     0.00        9     0.00     0.00  void std::__introsort_loop<__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, long, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::Hsp const&, blastcpp::Hsp const&)#1}> >(__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, long, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::Hsp const&, blastcpp::Hsp const&)#1}>)
+  0.00      7.12     0.00        9     0.00     0.00  std::enable_if<std::__and_<std::__not_<std::__is_tuple_like<blastcpp::SubjectHit> >, std::is_move_constructible<blastcpp::SubjectHit>, std::is_move_assignable<blastcpp::SubjectHit> >::value, void>::type std::swap<blastcpp::SubjectHit>(blastcpp::SubjectHit&, blastcpp::SubjectHit&)
+  0.00      7.12     0.00        8     0.00     0.00  std::vector<blastcpp::DatabaseIndex, std::allocator<blastcpp::DatabaseIndex> >::~vector()
+  0.00      7.12     0.00        8     0.00     0.00  std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_assign(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+  0.00      7.12     0.00        7     0.00     0.00  blastcpp::get_karlin_params(blastcpp::ScoringScheme const&, blastcpp::AlignmentType)
+  0.00      7.12     0.00        6     0.00     0.00  blastcpp::(anonymous namespace)::resolve_load_path(std::filesystem::__cxx11::path const&)
+  0.00      7.12     0.00        6     0.00     0.00  blastcpp::reverse_complement(std::span<unsigned char const, 18446744073709551615ul>)
+  0.00      7.12     0.00        6     0.00     0.00  blastcpp::dust_mask(std::span<unsigned char const, 18446744073709551615ul>, unsigned long, double)
+  0.00      7.12     0.00        6     0.00     0.00  std::vector<std::basic_string_view<char, std::char_traits<char> >, std::allocator<std::basic_string_view<char, std::char_traits<char> > > >::reserve(unsigned long)
+  0.00      7.12     0.00        5     0.00     0.00  blastcpp::QueryResult::~QueryResult()
+  0.00      7.12     0.00        5     0.00     0.00  blastcpp::Database::Database()
+  0.00      7.12     0.00        5     0.00     0.00  bool std::operator==<char, std::char_traits<char>, std::allocator<char> >(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, char const*)
+  0.00      7.12     0.00        4     0.00     0.00  (anonymous namespace)::print_global_help()
+  0.00      7.12     0.00        4     0.00     0.00  blastcpp::read_database_alias(std::filesystem::__cxx11::path const&)
+  0.00      7.12     0.00        4     0.00     0.00  blastcpp::Database::set_mmap_view(std::shared_ptr<blastcpp::MmapHandle const>, std::span<unsigned char const, 18446744073709551615ul>, std::span<unsigned int const, 18446744073709551615ul>, std::span<unsigned int const, 18446744073709551615ul>, std::vector<std::basic_string_view<char, std::char_traits<char> >, std::allocator<std::basic_string_view<char, std::char_traits<char> > > >, std::vector<std::basic_string_view<char, std::char_traits<char> >, std::allocator<std::basic_string_view<char, std::char_traits<char> > > >)
+  0.00      7.12     0.00        4     0.00     0.00  blastcpp::SearchParams::validate() const
+  0.00      7.12     0.00        3     0.00     0.00  blastcpp::DatabaseIndex::load_mmap(std::filesystem::__cxx11::path const&)
+  0.00      7.12     0.00        3     0.00     0.00  blastcpp::compute_effective_lengths(unsigned long, unsigned long, unsigned long, blastcpp::KarlinParams const&, unsigned long, double)
+  0.00      7.12     0.00        3     0.00     2.37  blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)
+  0.00      7.12     0.00        3     0.00     0.00  std::_Sp_counted_ptr_inplace<blastcpp::MmapHandle, std::allocator<void>, (__gnu_cxx::_Lock_policy)2>::_M_destroy()
+  0.00      7.12     0.00        3     0.00     0.00  std::_Sp_counted_ptr_inplace<blastcpp::MmapHandle, std::allocator<void>, (__gnu_cxx::_Lock_policy)2>::_M_dispose()
+  0.00      7.12     0.00        3     0.00     0.00  std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_append(char const*, unsigned long)
+  0.00      7.12     0.00        2     0.00     0.00  std::filesystem::__cxx11::path::path<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::filesystem::__cxx11::path>(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::filesystem::__cxx11::path::format)
+  0.00      7.12     0.00        2     0.00     0.00  std::thread::_M_thread_deps_never_run()
+  0.00      7.12     0.00        2     0.00     0.00  std::vector<blastcpp::QueryResult, std::allocator<blastcpp::QueryResult> >::~vector()
+  0.00      7.12     0.00        2     0.00     0.00  std::vector<std::filesystem::__cxx11::path, std::allocator<std::filesystem::__cxx11::path> >::~vector()
+  0.00      7.12     0.00        2     0.00     0.00  void std::__insertion_sort<__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}> >(__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}>)
+  0.00      7.12     0.00        2     0.00     0.00  void std::__introsort_loop<__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, long, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}> >(__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, long, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}>)
+  0.00      7.12     0.00        1     0.00     0.00  blastcpp::read_fasta(std::istream&)
+  0.00      7.12     0.00        1     0.00     7.12  blastcpp::search_all(blastcpp::DatabaseIndex const&, std::vector<blastcpp::SeqRecord, std::allocator<blastcpp::SeqRecord> > const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)
+  0.00      7.12     0.00        1     0.00     0.00  blastcpp::DatabaseIndex::load(std::filesystem::__cxx11::path const&, bool)
+  0.00      7.12     0.00        1     0.00     0.00  blastcpp::DatabaseIndex::DatabaseIndex(std::vector<blastcpp::DatabaseIndex, std::allocator<blastcpp::DatabaseIndex> >, unsigned long, unsigned long)
+  0.00      7.12     0.00        1     0.00     0.00  blastcpp::DatabaseIndex::~DatabaseIndex()
+  0.00      7.12     0.00        1     0.00     0.00  blastcpp::write_outfmt6(std::ostream&, blastcpp::QueryResult const&)
+  0.00      7.12     0.00        1     0.00     0.00  blastcpp::write_results(std::ostream&, std::vector<blastcpp::QueryResult, std::allocator<blastcpp::QueryResult> > const&, blastcpp::DatabaseIndex const&, blastcpp::OutputFormat)
+  0.00      7.12     0.00        1     0.00     0.00  blastcpp::read_fasta_file(std::filesystem::__cxx11::path const&)
+  0.00      7.12     0.00        1     0.00     0.00  blastcpp::parse_output_format(std::basic_string_view<char, std::char_traits<char> >)
+  0.00      7.12     0.00        1     0.00     7.12  blastcpp::search(blastcpp::DatabaseIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)
+  0.00      7.12     0.00        1     0.00     0.00  blastcpp::WordIndex::WordIndex(unsigned int, unsigned int)
+  0.00      7.12     0.00        1     0.00     0.00  unsigned long __gnu_cxx::__stoa<unsigned long, unsigned long, char, int>(unsigned long (*)(char const*, char**, int), char const*, char const*, unsigned long*, int)
+  0.00      7.12     0.00        1     0.00     0.00  std::vector<blastcpp::SeqRecord, std::allocator<blastcpp::SeqRecord> >::~vector()
+  0.00      7.12     0.00        1     0.00     0.00  std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::reserve(unsigned long)
+  0.00      7.12     0.00        1     0.00     0.00  std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>::function(std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)> const&)
+  0.00      7.12     0.00        1     0.00     0.00  blastcpp::QueryResult* std::__do_uninit_copy<blastcpp::QueryResult const*, blastcpp::QueryResult*>(blastcpp::QueryResult const*, blastcpp::QueryResult const*, blastcpp::QueryResult*)
+  0.00      7.12     0.00        1     0.00     0.00  void std::__insertion_sort<__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::DatabaseIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}> >(__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::DatabaseIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}>)
+  0.00      7.12     0.00        1     0.00     0.00  void std::__introsort_loop<__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, long, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::DatabaseIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}> >(__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, long, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::DatabaseIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}>)
+
+ %         the percentage of the total running time of the
+time       program used by this function.
+
+cumulative a running sum of the number of seconds accounted
+ seconds   for by this function and those listed above it.
+
+ self      the number of seconds accounted for by this
+seconds    function alone.  This is the major sort for this
+           listing.
+
+calls      the number of times this function was invoked, if
+           this function is profiled, else blank.
+
+ self      the average number of milliseconds spent in this
+ms/call    function per call, if this function is profiled,
+	   else blank.
+
+ total     the average number of milliseconds spent in this
+ms/call    function and its descendents per call, if this
+	   function is profiled, else blank.
+
+name       the name of the function.  This is the minor sort
+           for this listing. The index shows the location of
+	   the function in the gprof listing. If the index is
+	   in parenthesis it shows where it would appear in
+	   the gprof listing if it were to be printed.
+
+Copyright (C) 2012-2024 Free Software Foundation, Inc.
+
+Copying and distribution of this file, with or without modification,
+are permitted in any medium without royalty provided the copyright
+notice and this notice are preserved.
+
+		     Call graph (explanation follows)
+
+
+granularity: each sample hit covers 4 byte(s) for 0.14% of 7.12 seconds
+
+index % time    self  children    called     name
+                0.00    7.12       3/3           blastcpp::search(blastcpp::DatabaseIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [3]
+[1]    100.0    0.00    7.12       3         blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [1]
+                0.01    7.10       6/6           blastcpp::(anonymous namespace)::run_strand_search(std::span<unsigned char const, 18446744073709551615ul>, std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SearchParams const&, blastcpp::Strand) [5]
+                0.00    0.01       3/9           blastcpp::remove_overlapping_hsps(std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> >&, double) [10]
+                0.00    0.00  108720/108720      blastcpp::compute_bit_score(long, blastcpp::KarlinParams const&) [31]
+                0.00    0.00  108720/108720      blastcpp::compute_evalue(long, double, double, blastcpp::KarlinParams const&) [30]
+                0.00    0.00   55060/272710      blastcpp::Hsp::Hsp(blastcpp::Hsp&&) [25]
+                0.00    0.00   53678/53678       void std::__pop_heap<__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::Hsp const&, blastcpp::Hsp const&)#1}> >(__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::Hsp const&, blastcpp::Hsp const&)#1}>&) [32]
+                0.00    0.00      27/63          std::thread::_State_impl<std::thread::_Invoker<std::tuple<blastcpp::search_all(blastcpp::DatabaseIndex const&, std::vector<blastcpp::SeqRecord, std::allocator<blastcpp::SeqRecord> > const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda()#1}> > >::~_State_impl() [37]
+                0.00    0.00      21/66          std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> >::~vector() [36]
+                0.00    0.00      18/220306      std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_dispose() [26]
+                0.00    0.00       9/9           std::_Rb_tree_iterator<std::pair<unsigned long const, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > > > std::_Rb_tree<unsigned long, std::pair<unsigned long const, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, std::_Select1st<std::pair<unsigned long const, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > > >, std::less<unsigned long>, std::allocator<std::pair<unsigned long const, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > > > >::_M_emplace_hint_unique<std::piecewise_construct_t const&, std::tuple<unsigned long const&>, std::tuple<> >(std::_Rb_tree_const_iterator<std::pair<unsigned long const, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > > >, std::piecewise_construct_t const&, std::tuple<unsigned long const&>&&, std::tuple<>&&) [56]
+                0.00    0.00       9/9           void std::__introsort_loop<__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, long, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::Hsp const&, blastcpp::Hsp const&)#1}> >(__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, long, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::Hsp const&, blastcpp::Hsp const&)#1}>) [58]
+                0.00    0.00       9/9           blastcpp::Database::id(unsigned long) const [52]
+                0.00    0.00       9/9           blastcpp::Database::description(unsigned long) const [51]
+                0.00    0.00       9/9           blastcpp::Database::seq_len(unsigned long) const [53]
+                0.00    0.00       9/33          blastcpp::SubjectHit::SubjectHit(blastcpp::SubjectHit&&) [38]
+                0.00    0.00       9/9           blastcpp::SubjectHit::~SubjectHit() [47]
+                0.00    0.00       9/9           std::vector<unsigned char, std::allocator<unsigned char> >::~vector() [55]
+                0.00    0.00       9/9           void std::__insertion_sort<__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::Hsp const&, blastcpp::Hsp const&)#1}> >(__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::Hsp const&, blastcpp::Hsp const&)#1}>) [57]
+                0.00    0.00       6/8           std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_assign(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&) [61]
+                0.00    0.00       6/6           blastcpp::reverse_complement(std::span<unsigned char const, 18446744073709551615ul>) [64]
+                0.00    0.00       3/4           blastcpp::SearchParams::validate() const [73]
+                0.00    0.00       3/7           blastcpp::get_karlin_params(blastcpp::ScoringScheme const&, blastcpp::AlignmentType) [62]
+                0.00    0.00       3/3           blastcpp::compute_effective_lengths(unsigned long, unsigned long, unsigned long, blastcpp::KarlinParams const&, unsigned long, double) [75]
+                0.00    0.00       2/2           void std::__introsort_loop<__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, long, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}> >(__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, long, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}>) [84]
+                0.00    0.00       2/17          blastcpp::to_string[abi:cxx11](blastcpp::StrandOption) [41]
+                0.00    0.00       2/2           void std::__insertion_sort<__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}> >(__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}>) [83]
+-----------------------------------------------
+                0.00    7.12       1/1           (anonymous namespace)::handle_search(int, char**) [4]
+[2]    100.0    0.00    7.12       1         blastcpp::search_all(blastcpp::DatabaseIndex const&, std::vector<blastcpp::SeqRecord, std::allocator<blastcpp::SeqRecord> > const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [2]
+                0.00    7.12       1/1           blastcpp::search(blastcpp::DatabaseIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [3]
+                0.00    0.00       1/1           std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>::function(std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)> const&) [97]
+                0.00    0.00       1/1           blastcpp::QueryResult* std::__do_uninit_copy<blastcpp::QueryResult const*, blastcpp::QueryResult*>(blastcpp::QueryResult const*, blastcpp::QueryResult const*, blastcpp::QueryResult*) [98]
+                0.00    0.00       1/220306      std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_dispose() [26]
+                0.00    0.00       1/5           blastcpp::QueryResult::~QueryResult() [67]
+-----------------------------------------------
+                0.00    7.12       1/1           blastcpp::search_all(blastcpp::DatabaseIndex const&, std::vector<blastcpp::SeqRecord, std::allocator<blastcpp::SeqRecord> > const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [2]
+[3]    100.0    0.00    7.12       1         blastcpp::search(blastcpp::DatabaseIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [3]
+                0.00    7.12       3/3           blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [1]
+                0.00    0.00       9/33          blastcpp::SubjectHit::SubjectHit(blastcpp::SubjectHit&&) [38]
+                0.00    0.00       6/63          std::thread::_State_impl<std::thread::_Invoker<std::tuple<blastcpp::search_all(blastcpp::DatabaseIndex const&, std::vector<blastcpp::SeqRecord, std::allocator<blastcpp::SeqRecord> > const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda()#1}> > >::~_State_impl() [37]
+                0.00    0.00       4/220306      std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_dispose() [26]
+                0.00    0.00       4/5           blastcpp::QueryResult::~QueryResult() [67]
+                0.00    0.00       2/8           std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_assign(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&) [61]
+                0.00    0.00       2/655202      std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::basic_string(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >&&) [23]
+                0.00    0.00       1/1           void std::__introsort_loop<__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, long, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::DatabaseIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}> >(__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, long, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::DatabaseIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}>) [100]
+                0.00    0.00       1/1           void std::__insertion_sort<__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::DatabaseIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}> >(__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::DatabaseIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}>) [99]
+                0.00    0.00       1/2           std::vector<blastcpp::QueryResult, std::allocator<blastcpp::QueryResult> >::~vector() [81]
+-----------------------------------------------
+                                                 <spontaneous>
+[4]    100.0    0.00    7.12                 (anonymous namespace)::handle_search(int, char**) [4]
+                0.00    7.12       1/1           blastcpp::search_all(blastcpp::DatabaseIndex const&, std::vector<blastcpp::SeqRecord, std::allocator<blastcpp::SeqRecord> > const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [2]
+                0.00    0.00       9/11          std::basic_string_view<char, std::char_traits<char> >::compare(std::basic_string_view<char, std::char_traits<char> >) const [46]
+                0.00    0.00       5/220306      std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_dispose() [26]
+                0.00    0.00       5/5           bool std::operator==<char, std::char_traits<char>, std::allocator<char> >(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, char const*) [69]
+                0.00    0.00       4/4           (anonymous namespace)::print_global_help() [70]
+                0.00    0.00       2/2           std::filesystem::__cxx11::path::path<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::filesystem::__cxx11::path>(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::filesystem::__cxx11::path::format) [79]
+                0.00    0.00       2/33          std::filesystem::__cxx11::path::~path() [39]
+                0.00    0.00       1/1           blastcpp::parse_output_format(std::basic_string_view<char, std::char_traits<char> >) [92]
+                0.00    0.00       1/4           blastcpp::SearchParams::validate() const [73]
+                0.00    0.00       1/1           blastcpp::DatabaseIndex::load(std::filesystem::__cxx11::path const&, bool) [86]
+                0.00    0.00       1/1           blastcpp::read_fasta_file(std::filesystem::__cxx11::path const&) [91]
+                0.00    0.00       1/1           std::vector<blastcpp::SeqRecord, std::allocator<blastcpp::SeqRecord> >::~vector() [95]
+                0.00    0.00       1/2           std::vector<blastcpp::QueryResult, std::allocator<blastcpp::QueryResult> >::~vector() [81]
+                0.00    0.00       1/15          blastcpp::Database::~Database() [42]
+                0.00    0.00       1/1           blastcpp::DatabaseIndex::~DatabaseIndex() [88]
+                0.00    0.00       1/1           blastcpp::write_results(std::ostream&, std::vector<blastcpp::QueryResult, std::allocator<blastcpp::QueryResult> > const&, blastcpp::DatabaseIndex const&, blastcpp::OutputFormat) [90]
+                0.00    0.00       1/1           unsigned long __gnu_cxx::__stoa<unsigned long, unsigned long, char, int>(unsigned long (*)(char const*, char**, int), char const*, char const*, unsigned long*, int) [94]
+-----------------------------------------------
+                0.01    7.10       6/6           blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [1]
+[5]     99.8    0.01    7.10       6         blastcpp::(anonymous namespace)::run_strand_search(std::span<unsigned char const, 18446744073709551615ul>, std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SearchParams const&, blastcpp::Strand) [5]
+                0.04    6.57       6/6           blastcpp::extend_hsps_gapped(std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Database const&, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > const&, blastcpp::GappedOptions const&) [6]
+                0.31    0.00  108912/108912      blastcpp::extend_seed_ungapped(std::span<unsigned char const, 18446744073709551615ul>, std::span<unsigned char const, 18446744073709551615ul>, unsigned int, unsigned int, unsigned int, blastcpp::ScoringScheme const&, int, blastcpp::Strand) [8]
+                0.14    0.03       6/6           blastcpp::find_seed_hits(std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Database const&, blastcpp::WordIndex const&) [9]
+                0.01    0.00  108908/217790      blastcpp::Database::sequence(unsigned long) const [13]
+                0.00    0.00  108912/272710      blastcpp::Hsp::Hsp(blastcpp::Hsp&&) [25]
+                0.00    0.00  108912/108912      blastcpp::Hsp::~Hsp() [27]
+                0.00    0.00       6/66          std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> >::~vector() [36]
+-----------------------------------------------
+                0.04    6.57       6/6           blastcpp::(anonymous namespace)::run_strand_search(std::span<unsigned char const, 18446744073709551615ul>, std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SearchParams const&, blastcpp::Strand) [5]
+[6]     92.9    0.04    6.57       6         blastcpp::extend_hsps_gapped(std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Database const&, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > const&, blastcpp::GappedOptions const&) [6]
+                6.53    0.00  108882/108882      blastcpp::align_gapped_banded(std::span<unsigned char const, 18446744073709551615ul>, std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Hsp const&, blastcpp::GappedOptions const&) [7]
+                0.01    0.02       6/9           blastcpp::remove_overlapping_hsps(std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> >&, double) [10]
+                0.01    0.00       6/15          std::_Temporary_buffer<__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, blastcpp::Hsp>::_Temporary_buffer(__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, long) [12]
+                0.00    0.00  108882/217790      blastcpp::Database::sequence(unsigned long) const [13]
+                0.00    0.00      30/92          blastcpp::search_ungapped_both_strands(std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::ExtensionOptions const&) [15]
+                0.00    0.00  108882/326322      std::__detail::_Map_base<unsigned long, std::pair<unsigned long const, std::vector<unsigned long, std::allocator<unsigned long> > >, std::allocator<std::pair<unsigned long const, std::vector<unsigned long, std::allocator<unsigned long> > > >, std::__detail::_Select1st, std::equal_to<unsigned long>, std::hash<unsigned long>, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_hash, std::__detail::_Prime_rehash_policy, std::__detail::_Hashtable_traits<false, false, true>, true>::operator[](unsigned long const&) [24]
+-----------------------------------------------
+                6.53    0.00  108882/108882      blastcpp::extend_hsps_gapped(std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Database const&, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > const&, blastcpp::GappedOptions const&) [6]
+[7]     91.7    6.53    0.00  108882         blastcpp::align_gapped_banded(std::span<unsigned char const, 18446744073709551615ul>, std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Hsp const&, blastcpp::GappedOptions const&) [7]
+                0.00    0.00       2/92          blastcpp::search_ungapped_both_strands(std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::ExtensionOptions const&) [15]
+                0.00    0.00  108884/108884      blastcpp::build_midline[abi:cxx11](std::basic_string_view<char, std::char_traits<char> >, std::basic_string_view<char, std::char_traits<char> >) [29]
+                0.00    0.00  108884/108884      blastcpp::build_cigar[abi:cxx11](std::basic_string_view<char, std::char_traits<char> >, std::basic_string_view<char, std::char_traits<char> >) [28]
+                0.00    0.00    3265/3265        std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::push_back(char) [34]
+-----------------------------------------------
+                0.31    0.00  108912/108912      blastcpp::(anonymous namespace)::run_strand_search(std::span<unsigned char const, 18446744073709551615ul>, std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SearchParams const&, blastcpp::Strand) [5]
+[8]      4.4    0.31    0.00  108912         blastcpp::extend_seed_ungapped(std::span<unsigned char const, 18446744073709551615ul>, std::span<unsigned char const, 18446744073709551615ul>, unsigned int, unsigned int, unsigned int, blastcpp::ScoringScheme const&, int, blastcpp::Strand) [8]
+-----------------------------------------------
+                0.14    0.03       6/6           blastcpp::(anonymous namespace)::run_strand_search(std::span<unsigned char const, 18446744073709551615ul>, std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SearchParams const&, blastcpp::Strand) [5]
+[9]      2.4    0.14    0.03       6         blastcpp::find_seed_hits(std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Database const&, blastcpp::WordIndex const&) [9]
+                0.03    0.00  145607/145607      blastcpp::Database::global_to_local_hint(unsigned int, unsigned long&) const [11]
+                0.00    0.00    5880/5880        blastcpp::WordIndex::lookup(unsigned long) const [33]
+                0.00    0.00       6/6           blastcpp::dust_mask(std::span<unsigned char const, 18446744073709551615ul>, unsigned long, double) [65]
+-----------------------------------------------
+                0.00    0.01       3/9           blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [1]
+                0.01    0.02       6/9           blastcpp::extend_hsps_gapped(std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Database const&, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > const&, blastcpp::GappedOptions const&) [6]
+[10]     0.5    0.01    0.03       9         blastcpp::remove_overlapping_hsps(std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> >&, double) [10]
+                0.01    0.00       9/15          std::_Temporary_buffer<__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, blastcpp::Hsp>::_Temporary_buffer(__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, long) [12]
+                0.01    0.00  217440/217440      blastcpp::Hsp::Hsp(blastcpp::Hsp const&) [14]
+                0.00    0.00      45/92          blastcpp::search_ungapped_both_strands(std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::ExtensionOptions const&) [15]
+                0.00    0.00  217440/326322      std::__detail::_Map_base<unsigned long, std::pair<unsigned long const, std::vector<unsigned long, std::allocator<unsigned long> > >, std::allocator<std::pair<unsigned long const, std::vector<unsigned long, std::allocator<unsigned long> > > >, std::__detail::_Select1st, std::equal_to<unsigned long>, std::hash<unsigned long>, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_hash, std::__detail::_Prime_rehash_policy, std::__detail::_Hashtable_traits<false, false, true>, true>::operator[](unsigned long const&) [24]
+-----------------------------------------------
+                0.03    0.00  145607/145607      blastcpp::find_seed_hits(std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Database const&, blastcpp::WordIndex const&) [9]
+[11]     0.4    0.03    0.00  145607         blastcpp::Database::global_to_local_hint(unsigned int, unsigned long&) const [11]
+-----------------------------------------------
+                0.01    0.00       6/15          blastcpp::extend_hsps_gapped(std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Database const&, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > const&, blastcpp::GappedOptions const&) [6]
+                0.01    0.00       9/15          blastcpp::remove_overlapping_hsps(std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> >&, double) [10]
+[12]     0.3    0.02    0.00      15         std::_Temporary_buffer<__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, blastcpp::Hsp>::_Temporary_buffer(__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, long) [12]
+                0.00    0.00      15/92          blastcpp::search_ungapped_both_strands(std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::ExtensionOptions const&) [15]
+-----------------------------------------------
+                0.00    0.00  108882/217790      blastcpp::extend_hsps_gapped(std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Database const&, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > const&, blastcpp::GappedOptions const&) [6]
+                0.01    0.00  108908/217790      blastcpp::(anonymous namespace)::run_strand_search(std::span<unsigned char const, 18446744073709551615ul>, std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SearchParams const&, blastcpp::Strand) [5]
+[13]     0.1    0.01    0.00  217790         blastcpp::Database::sequence(unsigned long) const [13]
+-----------------------------------------------
+                0.01    0.00  217440/217440      blastcpp::remove_overlapping_hsps(std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> >&, double) [10]
+[14]     0.1    0.01    0.00  217440         blastcpp::Hsp::Hsp(blastcpp::Hsp const&) [14]
+-----------------------------------------------
+                             3760484             blastcpp::search_ungapped_both_strands(std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::ExtensionOptions const&) [15]
+                0.00    0.00       2/92          blastcpp::align_gapped_banded(std::span<unsigned char const, 18446744073709551615ul>, std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Hsp const&, blastcpp::GappedOptions const&) [7]
+                0.00    0.00      15/92          std::_Temporary_buffer<__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, blastcpp::Hsp>::_Temporary_buffer(__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, long) [12]
+                0.00    0.00      30/92          blastcpp::extend_hsps_gapped(std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Database const&, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > const&, blastcpp::GappedOptions const&) [6]
+                0.00    0.00      45/92          blastcpp::remove_overlapping_hsps(std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> >&, double) [10]
+[15]     0.1    0.01    0.00      92+3760484 blastcpp::search_ungapped_both_strands(std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::ExtensionOptions const&) [15]
+                             3760484             blastcpp::search_ungapped_both_strands(std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::ExtensionOptions const&) [15]
+-----------------------------------------------
+                0.00    0.00       2/655202      blastcpp::search(blastcpp::DatabaseIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [3]
+                0.00    0.00       8/655202      blastcpp::read_database_alias(std::filesystem::__cxx11::path const&) [71]
+                0.00    0.00  655192/655202      blastcpp::Hsp::Hsp(blastcpp::Hsp&&) [25]
+[23]     0.0    0.00    0.00  655202         std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::basic_string(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >&&) [23]
+-----------------------------------------------
+                0.00    0.00  108882/326322      blastcpp::extend_hsps_gapped(std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Database const&, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > const&, blastcpp::GappedOptions const&) [6]
+                0.00    0.00  217440/326322      blastcpp::remove_overlapping_hsps(std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> >&, double) [10]
+[24]     0.0    0.00    0.00  326322         std::__detail::_Map_base<unsigned long, std::pair<unsigned long const, std::vector<unsigned long, std::allocator<unsigned long> > >, std::allocator<std::pair<unsigned long const, std::vector<unsigned long, std::allocator<unsigned long> > > >, std::__detail::_Select1st, std::equal_to<unsigned long>, std::hash<unsigned long>, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_hash, std::__detail::_Prime_rehash_policy, std::__detail::_Hashtable_traits<false, false, true>, true>::operator[](unsigned long const&) [24]
+                0.00    0.00     133/133         std::_Hashtable<unsigned long, std::pair<unsigned long const, std::vector<unsigned long, std::allocator<unsigned long> > >, std::allocator<std::pair<unsigned long const, std::vector<unsigned long, std::allocator<unsigned long> > > >, std::__detail::_Select1st, std::equal_to<unsigned long>, std::hash<unsigned long>, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_hash, std::__detail::_Prime_rehash_policy, std::__detail::_Hashtable_traits<false, false, true> >::_M_rehash(unsigned long, unsigned long const&) [35]
+-----------------------------------------------
+                0.00    0.00   55060/272710      blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [1]
+                0.00    0.00  108738/272710      void std::__pop_heap<__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::Hsp const&, blastcpp::Hsp const&)#1}> >(__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::Hsp const&, blastcpp::Hsp const&)#1}>&) [32]
+                0.00    0.00  108912/272710      blastcpp::(anonymous namespace)::run_strand_search(std::span<unsigned char const, 18446744073709551615ul>, std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SearchParams const&, blastcpp::Strand) [5]
+[25]     0.0    0.00    0.00  272710         blastcpp::Hsp::Hsp(blastcpp::Hsp&&) [25]
+                0.00    0.00  655192/655202      std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::basic_string(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >&&) [23]
+-----------------------------------------------
+                0.00    0.00       1/220306      blastcpp::DatabaseIndex::load(std::filesystem::__cxx11::path const&, bool) [86]
+                0.00    0.00       1/220306      blastcpp::search_all(blastcpp::DatabaseIndex const&, std::vector<blastcpp::SeqRecord, std::allocator<blastcpp::SeqRecord> > const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [2]
+                0.00    0.00       3/220306      blastcpp::DatabaseIndex::load_mmap(std::filesystem::__cxx11::path const&) [74]
+                0.00    0.00       4/220306      void std::__insertion_sort<__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}> >(__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}>) [83]
+                0.00    0.00       4/220306      blastcpp::search(blastcpp::DatabaseIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [3]
+                0.00    0.00       5/220306      (anonymous namespace)::handle_search(int, char**) [4]
+                0.00    0.00       5/220306      blastcpp::QueryResult::~QueryResult() [67]
+                0.00    0.00       8/220306      std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_assign(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&) [61]
+                0.00    0.00      17/220306      blastcpp::read_database_alias(std::filesystem::__cxx11::path const&) [71]
+                0.00    0.00      18/220306      blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [1]
+                0.00    0.00  220240/220306      void std::__pop_heap<__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::Hsp const&, blastcpp::Hsp const&)#1}> >(__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::Hsp const&, blastcpp::Hsp const&)#1}>&) [32]
+[26]     0.0    0.00    0.00  220306         std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_dispose() [26]
+-----------------------------------------------
+                0.00    0.00  108912/108912      blastcpp::(anonymous namespace)::run_strand_search(std::span<unsigned char const, 18446744073709551615ul>, std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SearchParams const&, blastcpp::Strand) [5]
+[27]     0.0    0.00    0.00  108912         blastcpp::Hsp::~Hsp() [27]
+-----------------------------------------------
+                0.00    0.00  108884/108884      blastcpp::align_gapped_banded(std::span<unsigned char const, 18446744073709551615ul>, std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Hsp const&, blastcpp::GappedOptions const&) [7]
+[28]     0.0    0.00    0.00  108884         blastcpp::build_cigar[abi:cxx11](std::basic_string_view<char, std::char_traits<char> >, std::basic_string_view<char, std::char_traits<char> >) [28]
+-----------------------------------------------
+                0.00    0.00  108884/108884      blastcpp::align_gapped_banded(std::span<unsigned char const, 18446744073709551615ul>, std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Hsp const&, blastcpp::GappedOptions const&) [7]
+[29]     0.0    0.00    0.00  108884         blastcpp::build_midline[abi:cxx11](std::basic_string_view<char, std::char_traits<char> >, std::basic_string_view<char, std::char_traits<char> >) [29]
+-----------------------------------------------
+                0.00    0.00  108720/108720      blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [1]
+[30]     0.0    0.00    0.00  108720         blastcpp::compute_evalue(long, double, double, blastcpp::KarlinParams const&) [30]
+-----------------------------------------------
+                0.00    0.00  108720/108720      blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [1]
+[31]     0.0    0.00    0.00  108720         blastcpp::compute_bit_score(long, blastcpp::KarlinParams const&) [31]
+-----------------------------------------------
+                0.00    0.00   53678/53678       blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [1]
+[32]     0.0    0.00    0.00   53678         void std::__pop_heap<__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::Hsp const&, blastcpp::Hsp const&)#1}> >(__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::Hsp const&, blastcpp::Hsp const&)#1}>&) [32]
+                0.00    0.00  220240/220306      std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_dispose() [26]
+                0.00    0.00  108738/272710      blastcpp::Hsp::Hsp(blastcpp::Hsp&&) [25]
+-----------------------------------------------
+                0.00    0.00    5880/5880        blastcpp::find_seed_hits(std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Database const&, blastcpp::WordIndex const&) [9]
+[33]     0.0    0.00    0.00    5880         blastcpp::WordIndex::lookup(unsigned long) const [33]
+-----------------------------------------------
+                0.00    0.00    3265/3265        blastcpp::align_gapped_banded(std::span<unsigned char const, 18446744073709551615ul>, std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Hsp const&, blastcpp::GappedOptions const&) [7]
+[34]     0.0    0.00    0.00    3265         std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::push_back(char) [34]
+-----------------------------------------------
+                0.00    0.00     133/133         std::__detail::_Map_base<unsigned long, std::pair<unsigned long const, std::vector<unsigned long, std::allocator<unsigned long> > >, std::allocator<std::pair<unsigned long const, std::vector<unsigned long, std::allocator<unsigned long> > > >, std::__detail::_Select1st, std::equal_to<unsigned long>, std::hash<unsigned long>, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_hash, std::__detail::_Prime_rehash_policy, std::__detail::_Hashtable_traits<false, false, true>, true>::operator[](unsigned long const&) [24]
+[35]     0.0    0.00    0.00     133         std::_Hashtable<unsigned long, std::pair<unsigned long const, std::vector<unsigned long, std::allocator<unsigned long> > >, std::allocator<std::pair<unsigned long const, std::vector<unsigned long, std::allocator<unsigned long> > > >, std::__detail::_Select1st, std::equal_to<unsigned long>, std::hash<unsigned long>, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_hash, std::__detail::_Prime_rehash_policy, std::__detail::_Hashtable_traits<false, false, true> >::_M_rehash(unsigned long, unsigned long const&) [35]
+-----------------------------------------------
+                0.00    0.00       6/66          blastcpp::(anonymous namespace)::run_strand_search(std::span<unsigned char const, 18446744073709551615ul>, std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SearchParams const&, blastcpp::Strand) [5]
+                0.00    0.00       7/66          void std::__insertion_sort<__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}> >(__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}>) [83]
+                0.00    0.00       8/66          void std::__insertion_sort<__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::DatabaseIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}> >(__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::DatabaseIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}>) [99]
+                0.00    0.00      21/66          blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [1]
+                0.00    0.00      24/66          blastcpp::to_string[abi:cxx11](blastcpp::StrandOption) [41]
+[36]     0.0    0.00    0.00      66         std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> >::~vector() [36]
+-----------------------------------------------
+                0.00    0.00       6/63          blastcpp::search(blastcpp::DatabaseIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [3]
+                0.00    0.00      27/63          blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [1]
+                0.00    0.00      30/63          blastcpp::to_string[abi:cxx11](blastcpp::StrandOption) [41]
+[37]     0.0    0.00    0.00      63         std::thread::_State_impl<std::thread::_Invoker<std::tuple<blastcpp::search_all(blastcpp::DatabaseIndex const&, std::vector<blastcpp::SeqRecord, std::allocator<blastcpp::SeqRecord> > const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda()#1}> > >::~_State_impl() [37]
+-----------------------------------------------
+                0.00    0.00       7/33          void std::__insertion_sort<__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}> >(__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}>) [83]
+                0.00    0.00       8/33          void std::__insertion_sort<__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::DatabaseIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}> >(__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::DatabaseIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}>) [99]
+                0.00    0.00       9/33          blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [1]
+                0.00    0.00       9/33          blastcpp::search(blastcpp::DatabaseIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [3]
+[38]     0.0    0.00    0.00      33         blastcpp::SubjectHit::SubjectHit(blastcpp::SubjectHit&&) [38]
+-----------------------------------------------
+                0.00    0.00       2/33          (anonymous namespace)::handle_search(int, char**) [4]
+                0.00    0.00       3/33          blastcpp::DatabaseIndex::load_mmap(std::filesystem::__cxx11::path const&) [74]
+                0.00    0.00       3/33          blastcpp::DatabaseIndex::load(std::filesystem::__cxx11::path const&, bool) [86]
+                0.00    0.00      25/33          blastcpp::read_database_alias(std::filesystem::__cxx11::path const&) [71]
+[39]     0.0    0.00    0.00      33         std::filesystem::__cxx11::path::~path() [39]
+-----------------------------------------------
+                0.00    0.00       1/28          blastcpp::Database::set_mmap_view(std::shared_ptr<blastcpp::MmapHandle const>, std::span<unsigned char const, 18446744073709551615ul>, std::span<unsigned int const, 18446744073709551615ul>, std::span<unsigned int const, 18446744073709551615ul>, std::vector<std::basic_string_view<char, std::char_traits<char> >, std::allocator<std::basic_string_view<char, std::char_traits<char> > > >, std::vector<std::basic_string_view<char, std::char_traits<char> >, std::allocator<std::basic_string_view<char, std::char_traits<char> > > >) [72]
+                0.00    0.00       5/28          blastcpp::Database::Database() [68]
+                0.00    0.00       6/28          blastcpp::DatabaseIndex::load_mmap(std::filesystem::__cxx11::path const&) [74]
+                0.00    0.00      16/28          blastcpp::read_database_alias(std::filesystem::__cxx11::path const&) [71]
+[40]     0.0    0.00    0.00      28         void blastcpp::(anonymous namespace)::read_span<unsigned int>(std::istream&, std::span<unsigned int, 18446744073709551615ul>) [40]
+-----------------------------------------------
+                0.00    0.00       2/17          blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [1]
+                0.00    0.00       7/17          void std::__insertion_sort<__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}> >(__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}>) [83]
+                0.00    0.00       8/17          void std::__insertion_sort<__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::DatabaseIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}> >(__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::DatabaseIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}>) [99]
+[41]     0.0    0.00    0.00      17         blastcpp::to_string[abi:cxx11](blastcpp::StrandOption) [41]
+                0.00    0.00      30/63          std::thread::_State_impl<std::thread::_Invoker<std::tuple<blastcpp::search_all(blastcpp::DatabaseIndex const&, std::vector<blastcpp::SeqRecord, std::allocator<blastcpp::SeqRecord> > const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda()#1}> > >::~_State_impl() [37]
+                0.00    0.00      24/66          std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> >::~vector() [36]
+-----------------------------------------------
+                0.00    0.00       1/15          (anonymous namespace)::handle_search(int, char**) [4]
+                0.00    0.00       2/15          blastcpp::DatabaseIndex::DatabaseIndex(std::vector<blastcpp::DatabaseIndex, std::allocator<blastcpp::DatabaseIndex> >, unsigned long, unsigned long) [87]
+                0.00    0.00       3/15          blastcpp::DatabaseIndex::~DatabaseIndex() [88]
+                0.00    0.00       3/15          blastcpp::DatabaseIndex::load(std::filesystem::__cxx11::path const&, bool) [86]
+                0.00    0.00       6/15          blastcpp::DatabaseIndex::load_mmap(std::filesystem::__cxx11::path const&) [74]
+[42]     0.0    0.00    0.00      15         blastcpp::Database::~Database() [42]
+                0.00    0.00       3/3           std::_Sp_counted_ptr_inplace<blastcpp::MmapHandle, std::allocator<void>, (__gnu_cxx::_Lock_policy)2>::_M_destroy() [76]
+                0.00    0.00       3/9           std::_Sp_counted_base<(__gnu_cxx::_Lock_policy)2>::_M_release() [54]
+-----------------------------------------------
+                0.00    0.00       6/15          blastcpp::(anonymous namespace)::resolve_load_path(std::filesystem::__cxx11::path const&) [63]
+                0.00    0.00       9/15          blastcpp::read_database_alias(std::filesystem::__cxx11::path const&) [71]
+[43]     0.0    0.00    0.00      15         std::filesystem::__cxx11::path::path(std::filesystem::__cxx11::path const&) [43]
+-----------------------------------------------
+                0.00    0.00       1/14          blastcpp::DatabaseIndex::DatabaseIndex(std::vector<blastcpp::DatabaseIndex, std::allocator<blastcpp::DatabaseIndex> >, unsigned long, unsigned long) [87]
+                0.00    0.00       3/14          blastcpp::DatabaseIndex::load(std::filesystem::__cxx11::path const&, bool) [86]
+                0.00    0.00       4/14          blastcpp::DatabaseIndex::~DatabaseIndex() [88]
+                0.00    0.00       6/14          blastcpp::DatabaseIndex::load_mmap(std::filesystem::__cxx11::path const&) [74]
+[44]     0.0    0.00    0.00      14         blastcpp::WordIndex::~WordIndex() [44]
+                0.00    0.00       3/9           std::_Sp_counted_base<(__gnu_cxx::_Lock_policy)2>::_M_release() [54]
+-----------------------------------------------
+                0.00    0.00      12/12          blastcpp::DatabaseIndex::load_mmap(std::filesystem::__cxx11::path const&) [74]
+[45]     0.0    0.00    0.00      12         std::vector<std::basic_string_view<char, std::char_traits<char> >, std::allocator<std::basic_string_view<char, std::char_traits<char> > > >::~vector() [45]
+-----------------------------------------------
+                0.00    0.00       2/11          main [21]
+                0.00    0.00       9/11          (anonymous namespace)::handle_search(int, char**) [4]
+[46]     0.0    0.00    0.00      11         std::basic_string_view<char, std::char_traits<char> >::compare(std::basic_string_view<char, std::char_traits<char> >) const [46]
+-----------------------------------------------
+                0.00    0.00       9/9           blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [1]
+[47]     0.0    0.00    0.00       9         blastcpp::SubjectHit::~SubjectHit() [47]
+-----------------------------------------------
+                0.00    0.00       9/9           blastcpp::write_outfmt6(std::ostream&, blastcpp::QueryResult const&) [89]
+[48]     0.0    0.00    0.00       9         blastcpp::format_evalue[abi:cxx11](double) [48]
+                0.00    0.00       9/9           std::enable_if<std::__and_<std::__not_<std::__is_tuple_like<blastcpp::SubjectHit> >, std::is_move_constructible<blastcpp::SubjectHit>, std::is_move_assignable<blastcpp::SubjectHit> >::value, void>::type std::swap<blastcpp::SubjectHit>(blastcpp::SubjectHit&, blastcpp::SubjectHit&) [59]
+-----------------------------------------------
+                0.00    0.00       3/9           blastcpp::DatabaseIndex::load(std::filesystem::__cxx11::path const&, bool) [86]
+                0.00    0.00       6/9           blastcpp::DatabaseIndex::load_mmap(std::filesystem::__cxx11::path const&) [74]
+[49]     0.0    0.00    0.00       9         blastcpp::Database::Database(blastcpp::Database&&) [49]
+-----------------------------------------------
+                0.00    0.00       3/9           blastcpp::DatabaseIndex::load(std::filesystem::__cxx11::path const&, bool) [86]
+                0.00    0.00       6/9           blastcpp::DatabaseIndex::load_mmap(std::filesystem::__cxx11::path const&) [74]
+[50]     0.0    0.00    0.00       9         blastcpp::WordIndex::WordIndex(blastcpp::WordIndex&&) [50]
+-----------------------------------------------
+                0.00    0.00       9/9           blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [1]
+[51]     0.0    0.00    0.00       9         blastcpp::Database::description(unsigned long) const [51]
+-----------------------------------------------
+                0.00    0.00       9/9           blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [1]
+[52]     0.0    0.00    0.00       9         blastcpp::Database::id(unsigned long) const [52]
+-----------------------------------------------
+                0.00    0.00       9/9           blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [1]
+[53]     0.0    0.00    0.00       9         blastcpp::Database::seq_len(unsigned long) const [53]
+-----------------------------------------------
+                0.00    0.00       3/9           blastcpp::WordIndex::~WordIndex() [44]
+                0.00    0.00       3/9           blastcpp::Database::~Database() [42]
+                0.00    0.00       3/9           blastcpp::DatabaseIndex::load_mmap(std::filesystem::__cxx11::path const&) [74]
+[54]     0.0    0.00    0.00       9         std::_Sp_counted_base<(__gnu_cxx::_Lock_policy)2>::_M_release() [54]
+                0.00    0.00       3/3           std::_Sp_counted_ptr_inplace<blastcpp::MmapHandle, std::allocator<void>, (__gnu_cxx::_Lock_policy)2>::_M_dispose() [77]
+-----------------------------------------------
+                0.00    0.00       9/9           blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [1]
+[55]     0.0    0.00    0.00       9         std::vector<unsigned char, std::allocator<unsigned char> >::~vector() [55]
+-----------------------------------------------
+                0.00    0.00       9/9           blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [1]
+[56]     0.0    0.00    0.00       9         std::_Rb_tree_iterator<std::pair<unsigned long const, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > > > std::_Rb_tree<unsigned long, std::pair<unsigned long const, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, std::_Select1st<std::pair<unsigned long const, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > > >, std::less<unsigned long>, std::allocator<std::pair<unsigned long const, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > > > >::_M_emplace_hint_unique<std::piecewise_construct_t const&, std::tuple<unsigned long const&>, std::tuple<> >(std::_Rb_tree_const_iterator<std::pair<unsigned long const, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > > >, std::piecewise_construct_t const&, std::tuple<unsigned long const&>&&, std::tuple<>&&) [56]
+                0.00    0.00       2/2           std::thread::_M_thread_deps_never_run() [80]
+-----------------------------------------------
+                0.00    0.00       9/9           blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [1]
+[57]     0.0    0.00    0.00       9         void std::__insertion_sort<__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::Hsp const&, blastcpp::Hsp const&)#1}> >(__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::Hsp const&, blastcpp::Hsp const&)#1}>) [57]
+-----------------------------------------------
+                0.00    0.00       9/9           blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [1]
+[58]     0.0    0.00    0.00       9         void std::__introsort_loop<__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, long, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::Hsp const&, blastcpp::Hsp const&)#1}> >(__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, long, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::Hsp const&, blastcpp::Hsp const&)#1}>) [58]
+-----------------------------------------------
+                0.00    0.00       9/9           blastcpp::format_evalue[abi:cxx11](double) [48]
+[59]     0.0    0.00    0.00       9         std::enable_if<std::__and_<std::__not_<std::__is_tuple_like<blastcpp::SubjectHit> >, std::is_move_constructible<blastcpp::SubjectHit>, std::is_move_assignable<blastcpp::SubjectHit> >::value, void>::type std::swap<blastcpp::SubjectHit>(blastcpp::SubjectHit&, blastcpp::SubjectHit&) [59]
+-----------------------------------------------
+                0.00    0.00       3/8           blastcpp::DatabaseIndex::~DatabaseIndex() [88]
+                0.00    0.00       5/8           blastcpp::DatabaseIndex::load(std::filesystem::__cxx11::path const&, bool) [86]
+[60]     0.0    0.00    0.00       8         std::vector<blastcpp::DatabaseIndex, std::allocator<blastcpp::DatabaseIndex> >::~vector() [60]
+-----------------------------------------------
+                0.00    0.00       2/8           blastcpp::search(blastcpp::DatabaseIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [3]
+                0.00    0.00       6/8           blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [1]
+[61]     0.0    0.00    0.00       8         std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_assign(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&) [61]
+                0.00    0.00       8/220306      std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_dispose() [26]
+-----------------------------------------------
+                0.00    0.00       3/7           blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [1]
+                0.00    0.00       4/7           blastcpp::SearchParams::validate() const [73]
+[62]     0.0    0.00    0.00       7         blastcpp::get_karlin_params(blastcpp::ScoringScheme const&, blastcpp::AlignmentType) [62]
+-----------------------------------------------
+                0.00    0.00       3/6           blastcpp::DatabaseIndex::load_mmap(std::filesystem::__cxx11::path const&) [74]
+                0.00    0.00       3/6           blastcpp::DatabaseIndex::load(std::filesystem::__cxx11::path const&, bool) [86]
+[63]     0.0    0.00    0.00       6         blastcpp::(anonymous namespace)::resolve_load_path(std::filesystem::__cxx11::path const&) [63]
+                0.00    0.00       6/15          std::filesystem::__cxx11::path::path(std::filesystem::__cxx11::path const&) [43]
+-----------------------------------------------
+                0.00    0.00       6/6           blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [1]
+[64]     0.0    0.00    0.00       6         blastcpp::reverse_complement(std::span<unsigned char const, 18446744073709551615ul>) [64]
+-----------------------------------------------
+                               15071             blastcpp::dust_mask(std::span<unsigned char const, 18446744073709551615ul>, unsigned long, double) [65]
+                0.00    0.00       6/6           blastcpp::find_seed_hits(std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Database const&, blastcpp::WordIndex const&) [9]
+[65]     0.0    0.00    0.00       6+15071   blastcpp::dust_mask(std::span<unsigned char const, 18446744073709551615ul>, unsigned long, double) [65]
+                               15071             blastcpp::dust_mask(std::span<unsigned char const, 18446744073709551615ul>, unsigned long, double) [65]
+-----------------------------------------------
+                0.00    0.00       6/6           blastcpp::DatabaseIndex::load_mmap(std::filesystem::__cxx11::path const&) [74]
+[66]     0.0    0.00    0.00       6         std::vector<std::basic_string_view<char, std::char_traits<char> >, std::allocator<std::basic_string_view<char, std::char_traits<char> > > >::reserve(unsigned long) [66]
+-----------------------------------------------
+                0.00    0.00       1/5           blastcpp::search_all(blastcpp::DatabaseIndex const&, std::vector<blastcpp::SeqRecord, std::allocator<blastcpp::SeqRecord> > const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [2]
+                0.00    0.00       4/5           blastcpp::search(blastcpp::DatabaseIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [3]
+[67]     0.0    0.00    0.00       5         blastcpp::QueryResult::~QueryResult() [67]
+                0.00    0.00       5/220306      std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_dispose() [26]
+-----------------------------------------------
+                0.00    0.00       2/5           blastcpp::DatabaseIndex::DatabaseIndex(std::vector<blastcpp::DatabaseIndex, std::allocator<blastcpp::DatabaseIndex> >, unsigned long, unsigned long) [87]
+                0.00    0.00       3/5           blastcpp::DatabaseIndex::load_mmap(std::filesystem::__cxx11::path const&) [74]
+[68]     0.0    0.00    0.00       5         blastcpp::Database::Database() [68]
+                0.00    0.00       5/28          void blastcpp::(anonymous namespace)::read_span<unsigned int>(std::istream&, std::span<unsigned int, 18446744073709551615ul>) [40]
+-----------------------------------------------
+                0.00    0.00       5/5           (anonymous namespace)::handle_search(int, char**) [4]
+[69]     0.0    0.00    0.00       5         bool std::operator==<char, std::char_traits<char>, std::allocator<char> >(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, char const*) [69]
+-----------------------------------------------
+                0.00    0.00       4/4           (anonymous namespace)::handle_search(int, char**) [4]
+[70]     0.0    0.00    0.00       4         (anonymous namespace)::print_global_help() [70]
+-----------------------------------------------
+                0.00    0.00       4/4           blastcpp::DatabaseIndex::load(std::filesystem::__cxx11::path const&, bool) [86]
+[71]     0.0    0.00    0.00       4         blastcpp::read_database_alias(std::filesystem::__cxx11::path const&) [71]
+                0.00    0.00      25/33          std::filesystem::__cxx11::path::~path() [39]
+                0.00    0.00      17/220306      std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_dispose() [26]
+                0.00    0.00      16/28          void blastcpp::(anonymous namespace)::read_span<unsigned int>(std::istream&, std::span<unsigned int, 18446744073709551615ul>) [40]
+                0.00    0.00       9/15          std::filesystem::__cxx11::path::path(std::filesystem::__cxx11::path const&) [43]
+                0.00    0.00       8/655202      std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::basic_string(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >&&) [23]
+                0.00    0.00       3/3           std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_append(char const*, unsigned long) [78]
+                0.00    0.00       1/2           std::vector<std::filesystem::__cxx11::path, std::allocator<std::filesystem::__cxx11::path> >::~vector() [82]
+-----------------------------------------------
+                0.00    0.00       1/4           blastcpp::DatabaseIndex::DatabaseIndex(std::vector<blastcpp::DatabaseIndex, std::allocator<blastcpp::DatabaseIndex> >, unsigned long, unsigned long) [87]
+                0.00    0.00       3/4           blastcpp::DatabaseIndex::load_mmap(std::filesystem::__cxx11::path const&) [74]
+[72]     0.0    0.00    0.00       4         blastcpp::Database::set_mmap_view(std::shared_ptr<blastcpp::MmapHandle const>, std::span<unsigned char const, 18446744073709551615ul>, std::span<unsigned int const, 18446744073709551615ul>, std::span<unsigned int const, 18446744073709551615ul>, std::vector<std::basic_string_view<char, std::char_traits<char> >, std::allocator<std::basic_string_view<char, std::char_traits<char> > > >, std::vector<std::basic_string_view<char, std::char_traits<char> >, std::allocator<std::basic_string_view<char, std::char_traits<char> > > >) [72]
+                0.00    0.00       1/28          void blastcpp::(anonymous namespace)::read_span<unsigned int>(std::istream&, std::span<unsigned int, 18446744073709551615ul>) [40]
+-----------------------------------------------
+                0.00    0.00       1/4           (anonymous namespace)::handle_search(int, char**) [4]
+                0.00    0.00       3/4           blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [1]
+[73]     0.0    0.00    0.00       4         blastcpp::SearchParams::validate() const [73]
+                0.00    0.00       4/7           blastcpp::get_karlin_params(blastcpp::ScoringScheme const&, blastcpp::AlignmentType) [62]
+-----------------------------------------------
+                0.00    0.00       3/3           blastcpp::DatabaseIndex::load(std::filesystem::__cxx11::path const&, bool) [86]
+[74]     0.0    0.00    0.00       3         blastcpp::DatabaseIndex::load_mmap(std::filesystem::__cxx11::path const&) [74]
+                0.00    0.00      12/12          std::vector<std::basic_string_view<char, std::char_traits<char> >, std::allocator<std::basic_string_view<char, std::char_traits<char> > > >::~vector() [45]
+                0.00    0.00       6/28          void blastcpp::(anonymous namespace)::read_span<unsigned int>(std::istream&, std::span<unsigned int, 18446744073709551615ul>) [40]
+                0.00    0.00       6/6           std::vector<std::basic_string_view<char, std::char_traits<char> >, std::allocator<std::basic_string_view<char, std::char_traits<char> > > >::reserve(unsigned long) [66]
+                0.00    0.00       6/9           blastcpp::WordIndex::WordIndex(blastcpp::WordIndex&&) [50]
+                0.00    0.00       6/9           blastcpp::Database::Database(blastcpp::Database&&) [49]
+                0.00    0.00       6/15          blastcpp::Database::~Database() [42]
+                0.00    0.00       6/14          blastcpp::WordIndex::~WordIndex() [44]
+                0.00    0.00       3/6           blastcpp::(anonymous namespace)::resolve_load_path(std::filesystem::__cxx11::path const&) [63]
+                0.00    0.00       3/220306      std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_dispose() [26]
+                0.00    0.00       3/5           blastcpp::Database::Database() [68]
+                0.00    0.00       3/4           blastcpp::Database::set_mmap_view(std::shared_ptr<blastcpp::MmapHandle const>, std::span<unsigned char const, 18446744073709551615ul>, std::span<unsigned int const, 18446744073709551615ul>, std::span<unsigned int const, 18446744073709551615ul>, std::vector<std::basic_string_view<char, std::char_traits<char> >, std::allocator<std::basic_string_view<char, std::char_traits<char> > > >, std::vector<std::basic_string_view<char, std::char_traits<char> >, std::allocator<std::basic_string_view<char, std::char_traits<char> > > >) [72]
+                0.00    0.00       3/9           std::_Sp_counted_base<(__gnu_cxx::_Lock_policy)2>::_M_release() [54]
+                0.00    0.00       3/33          std::filesystem::__cxx11::path::~path() [39]
+-----------------------------------------------
+                0.00    0.00       3/3           blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [1]
+[75]     0.0    0.00    0.00       3         blastcpp::compute_effective_lengths(unsigned long, unsigned long, unsigned long, blastcpp::KarlinParams const&, unsigned long, double) [75]
+-----------------------------------------------
+                0.00    0.00       3/3           blastcpp::Database::~Database() [42]
+[76]     0.0    0.00    0.00       3         std::_Sp_counted_ptr_inplace<blastcpp::MmapHandle, std::allocator<void>, (__gnu_cxx::_Lock_policy)2>::_M_destroy() [76]
+-----------------------------------------------
+                0.00    0.00       3/3           std::_Sp_counted_base<(__gnu_cxx::_Lock_policy)2>::_M_release() [54]
+[77]     0.0    0.00    0.00       3         std::_Sp_counted_ptr_inplace<blastcpp::MmapHandle, std::allocator<void>, (__gnu_cxx::_Lock_policy)2>::_M_dispose() [77]
+-----------------------------------------------
+                0.00    0.00       3/3           blastcpp::read_database_alias(std::filesystem::__cxx11::path const&) [71]
+[78]     0.0    0.00    0.00       3         std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_append(char const*, unsigned long) [78]
+-----------------------------------------------
+                0.00    0.00       2/2           (anonymous namespace)::handle_search(int, char**) [4]
+[79]     0.0    0.00    0.00       2         std::filesystem::__cxx11::path::path<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::filesystem::__cxx11::path>(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::filesystem::__cxx11::path::format) [79]
+-----------------------------------------------
+                0.00    0.00       2/2           std::_Rb_tree_iterator<std::pair<unsigned long const, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > > > std::_Rb_tree<unsigned long, std::pair<unsigned long const, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, std::_Select1st<std::pair<unsigned long const, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > > >, std::less<unsigned long>, std::allocator<std::pair<unsigned long const, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > > > >::_M_emplace_hint_unique<std::piecewise_construct_t const&, std::tuple<unsigned long const&>, std::tuple<> >(std::_Rb_tree_const_iterator<std::pair<unsigned long const, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > > >, std::piecewise_construct_t const&, std::tuple<unsigned long const&>&&, std::tuple<>&&) [56]
+[80]     0.0    0.00    0.00       2         std::thread::_M_thread_deps_never_run() [80]
+-----------------------------------------------
+                0.00    0.00       1/2           (anonymous namespace)::handle_search(int, char**) [4]
+                0.00    0.00       1/2           blastcpp::search(blastcpp::DatabaseIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [3]
+[81]     0.0    0.00    0.00       2         std::vector<blastcpp::QueryResult, std::allocator<blastcpp::QueryResult> >::~vector() [81]
+-----------------------------------------------
+                0.00    0.00       1/2           blastcpp::read_database_alias(std::filesystem::__cxx11::path const&) [71]
+                0.00    0.00       1/2           blastcpp::DatabaseIndex::load(std::filesystem::__cxx11::path const&, bool) [86]
+[82]     0.0    0.00    0.00       2         std::vector<std::filesystem::__cxx11::path, std::allocator<std::filesystem::__cxx11::path> >::~vector() [82]
+-----------------------------------------------
+                0.00    0.00       2/2           blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [1]
+[83]     0.0    0.00    0.00       2         void std::__insertion_sort<__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}> >(__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}>) [83]
+                0.00    0.00       7/33          blastcpp::SubjectHit::SubjectHit(blastcpp::SubjectHit&&) [38]
+                0.00    0.00       7/66          std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> >::~vector() [36]
+                0.00    0.00       7/17          blastcpp::to_string[abi:cxx11](blastcpp::StrandOption) [41]
+                0.00    0.00       4/220306      std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_dispose() [26]
+-----------------------------------------------
+                0.00    0.00       2/2           blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [1]
+[84]     0.0    0.00    0.00       2         void std::__introsort_loop<__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, long, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}> >(__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, long, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}>) [84]
+-----------------------------------------------
+                0.00    0.00       1/1           blastcpp::read_fasta_file(std::filesystem::__cxx11::path const&) [91]
+[85]     0.0    0.00    0.00       1         blastcpp::read_fasta(std::istream&) [85]
+-----------------------------------------------
+                                   3             blastcpp::DatabaseIndex::load(std::filesystem::__cxx11::path const&, bool) [86]
+                0.00    0.00       1/1           (anonymous namespace)::handle_search(int, char**) [4]
+[86]     0.0    0.00    0.00       1+3       blastcpp::DatabaseIndex::load(std::filesystem::__cxx11::path const&, bool) [86]
+                0.00    0.00       5/8           std::vector<blastcpp::DatabaseIndex, std::allocator<blastcpp::DatabaseIndex> >::~vector() [60]
+                0.00    0.00       4/4           blastcpp::read_database_alias(std::filesystem::__cxx11::path const&) [71]
+                0.00    0.00       3/9           blastcpp::Database::Database(blastcpp::Database&&) [49]
+                0.00    0.00       3/9           blastcpp::WordIndex::WordIndex(blastcpp::WordIndex&&) [50]
+                0.00    0.00       3/15          blastcpp::Database::~Database() [42]
+                0.00    0.00       3/14          blastcpp::WordIndex::~WordIndex() [44]
+                0.00    0.00       3/6           blastcpp::(anonymous namespace)::resolve_load_path(std::filesystem::__cxx11::path const&) [63]
+                0.00    0.00       3/33          std::filesystem::__cxx11::path::~path() [39]
+                0.00    0.00       3/3           blastcpp::DatabaseIndex::load_mmap(std::filesystem::__cxx11::path const&) [74]
+                0.00    0.00       1/1           blastcpp::DatabaseIndex::DatabaseIndex(std::vector<blastcpp::DatabaseIndex, std::allocator<blastcpp::DatabaseIndex> >, unsigned long, unsigned long) [87]
+                0.00    0.00       1/2           std::vector<std::filesystem::__cxx11::path, std::allocator<std::filesystem::__cxx11::path> >::~vector() [82]
+                0.00    0.00       1/220306      std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_dispose() [26]
+                                   3             blastcpp::DatabaseIndex::load(std::filesystem::__cxx11::path const&, bool) [86]
+-----------------------------------------------
+                0.00    0.00       1/1           blastcpp::DatabaseIndex::load(std::filesystem::__cxx11::path const&, bool) [86]
+[87]     0.0    0.00    0.00       1         blastcpp::DatabaseIndex::DatabaseIndex(std::vector<blastcpp::DatabaseIndex, std::allocator<blastcpp::DatabaseIndex> >, unsigned long, unsigned long) [87]
+                0.00    0.00       2/5           blastcpp::Database::Database() [68]
+                0.00    0.00       2/15          blastcpp::Database::~Database() [42]
+                0.00    0.00       1/4           blastcpp::Database::set_mmap_view(std::shared_ptr<blastcpp::MmapHandle const>, std::span<unsigned char const, 18446744073709551615ul>, std::span<unsigned int const, 18446744073709551615ul>, std::span<unsigned int const, 18446744073709551615ul>, std::vector<std::basic_string_view<char, std::char_traits<char> >, std::allocator<std::basic_string_view<char, std::char_traits<char> > > >, std::vector<std::basic_string_view<char, std::char_traits<char> >, std::allocator<std::basic_string_view<char, std::char_traits<char> > > >) [72]
+                0.00    0.00       1/1           blastcpp::WordIndex::WordIndex(unsigned int, unsigned int) [93]
+                0.00    0.00       1/14          blastcpp::WordIndex::~WordIndex() [44]
+-----------------------------------------------
+                0.00    0.00       1/1           (anonymous namespace)::handle_search(int, char**) [4]
+[88]     0.0    0.00    0.00       1         blastcpp::DatabaseIndex::~DatabaseIndex() [88]
+                0.00    0.00       4/14          blastcpp::WordIndex::~WordIndex() [44]
+                0.00    0.00       3/8           std::vector<blastcpp::DatabaseIndex, std::allocator<blastcpp::DatabaseIndex> >::~vector() [60]
+                0.00    0.00       3/15          blastcpp::Database::~Database() [42]
+-----------------------------------------------
+                0.00    0.00       1/1           blastcpp::write_results(std::ostream&, std::vector<blastcpp::QueryResult, std::allocator<blastcpp::QueryResult> > const&, blastcpp::DatabaseIndex const&, blastcpp::OutputFormat) [90]
+[89]     0.0    0.00    0.00       1         blastcpp::write_outfmt6(std::ostream&, blastcpp::QueryResult const&) [89]
+                0.00    0.00       9/9           blastcpp::format_evalue[abi:cxx11](double) [48]
+-----------------------------------------------
+                0.00    0.00       1/1           (anonymous namespace)::handle_search(int, char**) [4]
+[90]     0.0    0.00    0.00       1         blastcpp::write_results(std::ostream&, std::vector<blastcpp::QueryResult, std::allocator<blastcpp::QueryResult> > const&, blastcpp::DatabaseIndex const&, blastcpp::OutputFormat) [90]
+                0.00    0.00       1/1           blastcpp::write_outfmt6(std::ostream&, blastcpp::QueryResult const&) [89]
+-----------------------------------------------
+                0.00    0.00       1/1           (anonymous namespace)::handle_search(int, char**) [4]
+[91]     0.0    0.00    0.00       1         blastcpp::read_fasta_file(std::filesystem::__cxx11::path const&) [91]
+                0.00    0.00       1/1           blastcpp::read_fasta(std::istream&) [85]
+-----------------------------------------------
+                0.00    0.00       1/1           (anonymous namespace)::handle_search(int, char**) [4]
+[92]     0.0    0.00    0.00       1         blastcpp::parse_output_format(std::basic_string_view<char, std::char_traits<char> >) [92]
+                0.00    0.00       1/1           std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::reserve(unsigned long) [96]
+-----------------------------------------------
+                0.00    0.00       1/1           blastcpp::DatabaseIndex::DatabaseIndex(std::vector<blastcpp::DatabaseIndex, std::allocator<blastcpp::DatabaseIndex> >, unsigned long, unsigned long) [87]
+[93]     0.0    0.00    0.00       1         blastcpp::WordIndex::WordIndex(unsigned int, unsigned int) [93]
+-----------------------------------------------
+                0.00    0.00       1/1           (anonymous namespace)::handle_search(int, char**) [4]
+[94]     0.0    0.00    0.00       1         unsigned long __gnu_cxx::__stoa<unsigned long, unsigned long, char, int>(unsigned long (*)(char const*, char**, int), char const*, char const*, unsigned long*, int) [94]
+-----------------------------------------------
+                0.00    0.00       1/1           (anonymous namespace)::handle_search(int, char**) [4]
+[95]     0.0    0.00    0.00       1         std::vector<blastcpp::SeqRecord, std::allocator<blastcpp::SeqRecord> >::~vector() [95]
+-----------------------------------------------
+                0.00    0.00       1/1           blastcpp::parse_output_format(std::basic_string_view<char, std::char_traits<char> >) [92]
+[96]     0.0    0.00    0.00       1         std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::reserve(unsigned long) [96]
+-----------------------------------------------
+                0.00    0.00       1/1           blastcpp::search_all(blastcpp::DatabaseIndex const&, std::vector<blastcpp::SeqRecord, std::allocator<blastcpp::SeqRecord> > const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [2]
+[97]     0.0    0.00    0.00       1         std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>::function(std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)> const&) [97]
+-----------------------------------------------
+                0.00    0.00       1/1           blastcpp::search_all(blastcpp::DatabaseIndex const&, std::vector<blastcpp::SeqRecord, std::allocator<blastcpp::SeqRecord> > const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [2]
+[98]     0.0    0.00    0.00       1         blastcpp::QueryResult* std::__do_uninit_copy<blastcpp::QueryResult const*, blastcpp::QueryResult*>(blastcpp::QueryResult const*, blastcpp::QueryResult const*, blastcpp::QueryResult*) [98]
+-----------------------------------------------
+                0.00    0.00       1/1           blastcpp::search(blastcpp::DatabaseIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [3]
+[99]     0.0    0.00    0.00       1         void std::__insertion_sort<__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::DatabaseIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}> >(__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::DatabaseIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}>) [99]
+                0.00    0.00       8/33          blastcpp::SubjectHit::SubjectHit(blastcpp::SubjectHit&&) [38]
+                0.00    0.00       8/66          std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> >::~vector() [36]
+                0.00    0.00       8/17          blastcpp::to_string[abi:cxx11](blastcpp::StrandOption) [41]
+-----------------------------------------------
+                0.00    0.00       1/1           blastcpp::search(blastcpp::DatabaseIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [3]
+[100]    0.0    0.00    0.00       1         void std::__introsort_loop<__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, long, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::DatabaseIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}> >(__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, long, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::DatabaseIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}>) [100]
+-----------------------------------------------
+
+ This table describes the call tree of the program, and was sorted by
+ the total amount of time spent in each function and its children.
+
+ Each entry in this table consists of several lines.  The line with the
+ index number at the left hand margin lists the current function.
+ The lines above it list the functions that called this function,
+ and the lines below it list the functions this one called.
+ This line lists:
+     index	A unique number given to each element of the table.
+		Index numbers are sorted numerically.
+		The index number is printed next to every function name so
+		it is easier to look up where the function is in the table.
+
+     % time	This is the percentage of the `total' time that was spent
+		in this function and its children.  Note that due to
+		different viewpoints, functions excluded by options, etc,
+		these numbers will NOT add up to 100%.
+
+     self	This is the total amount of time spent in this function.
+
+     children	This is the total amount of time propagated into this
+		function by its children.
+
+     called	This is the number of times the function was called.
+		If the function called itself recursively, the number
+		only includes non-recursive calls, and is followed by
+		a `+' and the number of recursive calls.
+
+     name	The name of the current function.  The index number is
+		printed after it.  If the function is a member of a
+		cycle, the cycle number is printed between the
+		function's name and the index number.
+
+
+ For the function's parents, the fields have the following meanings:
+
+     self	This is the amount of time that was propagated directly
+		from the function into this parent.
+
+     children	This is the amount of time that was propagated from
+		the function's children into this parent.
+
+     called	This is the number of times this parent called the
+		function `/' the total number of times the function
+		was called.  Recursive calls to the function are not
+		included in the number after the `/'.
+
+     name	This is the name of the parent.  The parent's index
+		number is printed after it.  If the parent is a
+		member of a cycle, the cycle number is printed between
+		the name and the index number.
+
+ If the parents of the function cannot be determined, the word
+ `<spontaneous>' is printed in the `name' field, and all the other
+ fields are blank.
+
+ For the function's children, the fields have the following meanings:
+
+     self	This is the amount of time that was propagated directly
+		from the child into the function.
+
+     children	This is the amount of time that was propagated from the
+		child's children to the function.
+
+     called	This is the number of times the function called
+		this child `/' the total number of times the child
+		was called.  Recursive calls by the child are not
+		listed in the number after the `/'.
+
+     name	This is the name of the child.  The child's index
+		number is printed after it.  If the child is a
+		member of a cycle, the cycle number is printed
+		between the name and the index number.
+
+ If there are any cycles (circles) in the call graph, there is an
+ entry for the cycle-as-a-whole.  This entry shows who called the
+ cycle (as parents) and the members of the cycle (as children.)
+ The `+' recursive calls entry shows the number of function calls that
+ were internal to the cycle, and the calls entry for each member shows,
+ for that member, how many times it was called from other members of
+ the cycle.
+
+Copyright (C) 2012-2024 Free Software Foundation, Inc.
+
+Copying and distribution of this file, with or without modification,
+are permitted in any medium without royalty provided the copyright
+notice and this notice are preserved.
+
+Index by function name
+
+  [70] (anonymous namespace)::print_global_help() [15] blastcpp::search_ungapped_both_strands(std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::ExtensionOptions const&) [77] std::_Sp_counted_ptr_inplace<blastcpp::MmapHandle, std::allocator<void>, (__gnu_cxx::_Lock_policy)2>::_M_dispose()
+  [38] blastcpp::SubjectHit::SubjectHit(blastcpp::SubjectHit&&) [14] blastcpp::Hsp::Hsp(blastcpp::Hsp const&) [37] std::thread::_State_impl<std::thread::_Invoker<std::tuple<blastcpp::search_all(blastcpp::DatabaseIndex const&, std::vector<blastcpp::SeqRecord, std::allocator<blastcpp::SeqRecord> > const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda()#1}> > >::~_State_impl()
+  [47] blastcpp::SubjectHit::~SubjectHit() [25] blastcpp::Hsp::Hsp(blastcpp::Hsp&&) [80] std::thread::_M_thread_deps_never_run()
+  [85] blastcpp::read_fasta(std::istream&) [27] blastcpp::Hsp::~Hsp() [81] std::vector<blastcpp::QueryResult, std::allocator<blastcpp::QueryResult> >::~vector()
+   [2] blastcpp::search_all(blastcpp::DatabaseIndex const&, std::vector<blastcpp::SeqRecord, std::allocator<blastcpp::SeqRecord> > const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [3] blastcpp::search(blastcpp::DatabaseIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [60] std::vector<blastcpp::DatabaseIndex, std::allocator<blastcpp::DatabaseIndex> >::~vector()
+  [67] blastcpp::QueryResult::~QueryResult() [1] blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>) [36] std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> >::~vector()
+  [28] blastcpp::build_cigar[abi:cxx11](std::basic_string_view<char, std::char_traits<char> >, std::basic_string_view<char, std::char_traits<char> >) [72] blastcpp::Database::set_mmap_view(std::shared_ptr<blastcpp::MmapHandle const>, std::span<unsigned char const, 18446744073709551615ul>, std::span<unsigned int const, 18446744073709551615ul>, std::span<unsigned int const, 18446744073709551615ul>, std::vector<std::basic_string_view<char, std::char_traits<char> >, std::allocator<std::basic_string_view<char, std::char_traits<char> > > >, std::vector<std::basic_string_view<char, std::char_traits<char> >, std::allocator<std::basic_string_view<char, std::char_traits<char> > > >) [95] std::vector<blastcpp::SeqRecord, std::allocator<blastcpp::SeqRecord> >::~vector()
+  [63] blastcpp::(anonymous namespace)::resolve_load_path(std::filesystem::__cxx11::path const&) [49] blastcpp::Database::Database(blastcpp::Database&&) [82] std::vector<std::filesystem::__cxx11::path, std::allocator<std::filesystem::__cxx11::path> >::~vector()
+   [5] blastcpp::(anonymous namespace)::run_strand_search(std::span<unsigned char const, 18446744073709551615ul>, std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SearchParams const&, blastcpp::Strand) [68] blastcpp::Database::Database() [66] std::vector<std::basic_string_view<char, std::char_traits<char> >, std::allocator<std::basic_string_view<char, std::char_traits<char> > > >::reserve(unsigned long)
+  [40] void blastcpp::(anonymous namespace)::read_span<unsigned int>(std::istream&, std::span<unsigned int, 18446744073709551615ul>) [42] blastcpp::Database::~Database() [45] std::vector<std::basic_string_view<char, std::char_traits<char> >, std::allocator<std::basic_string_view<char, std::char_traits<char> > > >::~vector()
+  [86] blastcpp::DatabaseIndex::load(std::filesystem::__cxx11::path const&, bool) [50] blastcpp::WordIndex::WordIndex(blastcpp::WordIndex&&) [55] std::vector<unsigned char, std::allocator<unsigned char> >::~vector()
+  [74] blastcpp::DatabaseIndex::load_mmap(std::filesystem::__cxx11::path const&) [93] blastcpp::WordIndex::WordIndex(unsigned int, unsigned int) [26] std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_dispose()
+  [87] blastcpp::DatabaseIndex::DatabaseIndex(std::vector<blastcpp::DatabaseIndex, std::allocator<blastcpp::DatabaseIndex> >, unsigned long, unsigned long) [44] blastcpp::WordIndex::~WordIndex() [96] std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::reserve(unsigned long)
+  [88] blastcpp::DatabaseIndex::~DatabaseIndex() [65] blastcpp::dust_mask(std::span<unsigned char const, 18446744073709551615ul>, unsigned long, double) [78] std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_append(char const*, unsigned long)
+  [29] blastcpp::build_midline[abi:cxx11](std::basic_string_view<char, std::char_traits<char> >, std::basic_string_view<char, std::char_traits<char> >) [41] blastcpp::to_string[abi:cxx11](blastcpp::StrandOption) [61] std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_assign(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+  [48] blastcpp::format_evalue[abi:cxx11](double) [94] unsigned long __gnu_cxx::__stoa<unsigned long, unsigned long, char, int>(unsigned long (*)(char const*, char**, int), char const*, char const*, unsigned long*, int) [34] std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::push_back(char)
+  [89] blastcpp::write_outfmt6(std::ostream&, blastcpp::QueryResult const&) [73] blastcpp::SearchParams::validate() const [23] std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::basic_string(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >&&)
+  [90] blastcpp::write_results(std::ostream&, std::vector<blastcpp::QueryResult, std::allocator<blastcpp::QueryResult> > const&, blastcpp::DatabaseIndex const&, blastcpp::OutputFormat) [51] blastcpp::Database::description(unsigned long) const [56] std::_Rb_tree_iterator<std::pair<unsigned long const, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > > > std::_Rb_tree<unsigned long, std::pair<unsigned long const, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, std::_Select1st<std::pair<unsigned long const, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > > >, std::less<unsigned long>, std::allocator<std::pair<unsigned long const, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > > > >::_M_emplace_hint_unique<std::piecewise_construct_t const&, std::tuple<unsigned long const&>, std::tuple<> >(std::_Rb_tree_const_iterator<std::pair<unsigned long const, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > > >, std::piecewise_construct_t const&, std::tuple<unsigned long const&>&&, std::tuple<>&&)
+  [30] blastcpp::compute_evalue(long, double, double, blastcpp::KarlinParams const&) [11] blastcpp::Database::global_to_local_hint(unsigned int, unsigned long&) const [24] std::__detail::_Map_base<unsigned long, std::pair<unsigned long const, std::vector<unsigned long, std::allocator<unsigned long> > >, std::allocator<std::pair<unsigned long const, std::vector<unsigned long, std::allocator<unsigned long> > > >, std::__detail::_Select1st, std::equal_to<unsigned long>, std::hash<unsigned long>, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_hash, std::__detail::_Prime_rehash_policy, std::__detail::_Hashtable_traits<false, false, true>, true>::operator[](unsigned long const&)
+   [9] blastcpp::find_seed_hits(std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Database const&, blastcpp::WordIndex const&) [52] blastcpp::Database::id(unsigned long) const [97] std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>::function(std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)> const&)
+  [91] blastcpp::read_fasta_file(std::filesystem::__cxx11::path const&) [53] blastcpp::Database::seq_len(unsigned long) const [32] void std::__pop_heap<__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::Hsp const&, blastcpp::Hsp const&)#1}> >(__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::Hsp const&, blastcpp::Hsp const&)#1}>&)
+  [31] blastcpp::compute_bit_score(long, blastcpp::KarlinParams const&) [13] blastcpp::Database::sequence(unsigned long) const [98] blastcpp::QueryResult* std::__do_uninit_copy<blastcpp::QueryResult const*, blastcpp::QueryResult*>(blastcpp::QueryResult const*, blastcpp::QueryResult const*, blastcpp::QueryResult*)
+  [62] blastcpp::get_karlin_params(blastcpp::ScoringScheme const&, blastcpp::AlignmentType) [33] blastcpp::WordIndex::lookup(unsigned long) const [99] void std::__insertion_sort<__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::DatabaseIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}> >(__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::DatabaseIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}>)
+   [6] blastcpp::extend_hsps_gapped(std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Database const&, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > const&, blastcpp::GappedOptions const&) [46] std::basic_string_view<char, std::char_traits<char> >::compare(std::basic_string_view<char, std::char_traits<char> >) const [83] void std::__insertion_sort<__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}> >(__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}>)
+  [64] blastcpp::reverse_complement(std::span<unsigned char const, 18446744073709551615ul>) [35] std::_Hashtable<unsigned long, std::pair<unsigned long const, std::vector<unsigned long, std::allocator<unsigned long> > >, std::allocator<std::pair<unsigned long const, std::vector<unsigned long, std::allocator<unsigned long> > > >, std::__detail::_Select1st, std::equal_to<unsigned long>, std::hash<unsigned long>, std::__detail::_Mod_range_hashing, std::__detail::_Default_ranged_hash, std::__detail::_Prime_rehash_policy, std::__detail::_Hashtable_traits<false, false, true> >::_M_rehash(unsigned long, unsigned long const&) [57] void std::__insertion_sort<__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::Hsp const&, blastcpp::Hsp const&)#1}> >(__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::Hsp const&, blastcpp::Hsp const&)#1}>)
+   [7] blastcpp::align_gapped_banded(std::span<unsigned char const, 18446744073709551615ul>, std::span<unsigned char const, 18446744073709551615ul>, blastcpp::Hsp const&, blastcpp::GappedOptions const&) [43] std::filesystem::__cxx11::path::path(std::filesystem::__cxx11::path const&) [100] void std::__introsort_loop<__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, long, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::DatabaseIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}> >(__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, long, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::DatabaseIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}>)
+  [92] blastcpp::parse_output_format(std::basic_string_view<char, std::char_traits<char> >) [79] std::filesystem::__cxx11::path::path<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::filesystem::__cxx11::path>(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::filesystem::__cxx11::path::format) [84] void std::__introsort_loop<__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, long, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}> >(__gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, __gnu_cxx::__normal_iterator<blastcpp::SubjectHit*, std::vector<blastcpp::SubjectHit, std::allocator<blastcpp::SubjectHit> > >, long, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::SubjectHit const&, blastcpp::SubjectHit const&)#1}>)
+  [71] blastcpp::read_database_alias(std::filesystem::__cxx11::path const&) [39] std::filesystem::__cxx11::path::~path() [58] void std::__introsort_loop<__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, long, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::Hsp const&, blastcpp::Hsp const&)#1}> >(__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, __gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, long, __gnu_cxx::__ops::_Iter_comp_iter<blastcpp::search(blastcpp::Database const&, blastcpp::WordIndex const&, blastcpp::SeqRecord const&, blastcpp::SearchParams const&, std::function<void (double, std::basic_string_view<char, std::char_traits<char> >)>)::{lambda(blastcpp::Hsp const&, blastcpp::Hsp const&)#1}>)
+   [8] blastcpp::extend_seed_ungapped(std::span<unsigned char const, 18446744073709551615ul>, std::span<unsigned char const, 18446744073709551615ul>, unsigned int, unsigned int, unsigned int, blastcpp::ScoringScheme const&, int, blastcpp::Strand) [54] std::_Sp_counted_base<(__gnu_cxx::_Lock_policy)2>::_M_release() [59] std::enable_if<std::__and_<std::__not_<std::__is_tuple_like<blastcpp::SubjectHit> >, std::is_move_constructible<blastcpp::SubjectHit>, std::is_move_assignable<blastcpp::SubjectHit> >::value, void>::type std::swap<blastcpp::SubjectHit>(blastcpp::SubjectHit&, blastcpp::SubjectHit&)
+  [10] blastcpp::remove_overlapping_hsps(std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> >&, double) [12] std::_Temporary_buffer<__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, blastcpp::Hsp>::_Temporary_buffer(__gnu_cxx::__normal_iterator<blastcpp::Hsp*, std::vector<blastcpp::Hsp, std::allocator<blastcpp::Hsp> > >, long) [69] bool std::operator==<char, std::char_traits<char>, std::allocator<char> >(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, char const*)
+  [75] blastcpp::compute_effective_lengths(unsigned long, unsigned long, unsigned long, blastcpp::KarlinParams const&, unsigned long, double) [76] std::_Sp_counted_ptr_inplace<blastcpp::MmapHandle, std::allocator<void>, (__gnu_cxx::_Lock_policy)2>::_M_destroy()
