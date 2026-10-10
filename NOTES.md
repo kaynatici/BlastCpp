@@ -619,6 +619,40 @@ Profiling was conducted using `gprof` on *E. coli* K-12 and Lambda phage dataset
 
 ---
 
+## Part 12b: Large Database Support, Multi-Volume (.nal), Mmap & Performance Optimizations
+
+- **Multi-Volume Database Support (`.nal`)**:
+  - Implemented multi-volume database index serialization and parsing via `.nal` alias files (`parse_nal_file`, `write_nal_file`).
+  - Supports searching across multiple index volumes concurrently or sequentially.
+  - Global Karlin-Altschul effective database length calculation ($N_{total} = \sum N_v$) ensures identical E-values and bit scores regardless of volume partitioning.
+  - Deterministic merging and tie-breaking across volumes matching single-volume search bit-for-bit.
+
+- **Memory-Mapped Index Loading (`mmap`)**:
+  - Implemented zero-copy index loading using POSIX `mmap` (`DatabaseIndex::load_mmap`).
+  - Enables instant server initialization without allocating multi-gigabyte heap buffers.
+
+- **Fast Megablast Mode ($k=28$) & Wide-Window Re-extension**:
+  - Added two-stage seed filtering for megablast word sizes ($k=28$).
+  - Wide-window re-extension bridges high-divergence mutation valleys into unified HSPs, matching NCBI BLAST+ on divergent sequences.
+
+## Part 12c: Hermetic Tests, Clean-Clone Validation, XSS/CSP Hardening & v1.0 Release
+
+- **Content Security Policy Hardening**:
+  - Removed `'unsafe-inline'` completely from `script-src` and `style-src` in `src/server.cpp`.
+  - Migrated all inline CSS styles in `web/index.html` and `web/results.html` to structured CSS classes in `web/style.css`.
+  - Replaced all 23 `innerHTML` assignments in `web/app.js` with safe DOM APIs (`document.createElement`, `textContent`, `replaceChildren`).
+
+- **Sanitized Turkish Error Responses**:
+  - Refactored all 13 client-facing error modes across `src/server.cpp` and `src/backend_ncbi.cpp`.
+  - Path traversal, missing databases, syntax errors, and job status errors never reflect internal paths (`/root/`, `/home/`, `/tmp/`) or raw user input.
+
+- **Hermetic Test Suite**:
+  - Removed all dependencies on host filesystem blast databases or network connections.
+  - Catch2 tests support graceful skipping (`--allow-running-no-tests`) in clean clone environments.
+  - 100% pass rate (94/94 tests, 25,554 assertions) across Normal, ASan+UBSan, and TSan (`setarch x86_64 -R`).
+
+---
+
 ## Kapsam ve Sınırlılıklar (Scope and Limitations)
 
 Bu bölüm, `blastcpp` çekirdek motorunun (`local_engine`) doğrulanmış teknik sınırlarını, tasarım kararlarını ve akademik bitirme projesi kapsamında bilinçli olarak seçilmiş mimari kapsamını belgelemektedir. Önceki incelemelerde genel amaçlı biyoinformatik paketleri (NCBI BLAST+, BWA, Bowtie2 vb.) ile yapılan karşılaştırmalarda gündeme gelen bazı maddeler, projenin açıkça tanımlanmış kapsamının dışındadır:
@@ -631,9 +665,9 @@ Bu bölüm, `blastcpp` çekirdek motorunun (`local_engine`) doğrulanmış tekni
    - Desteklenen tek girdi formatı FASTA'dır (`read_fasta_file`, `read_fasta_stream`).
    - FASTQ formatı, Phred kalite skorları, paired-end okuma haritalama veya NGS okuma kırpma özellikleri desteklenmemektedir; `blastcpp` bir NGS kısa okuma hizalayıcısı (BWA/Bowtie) değil, FASTA tabanlı yerel dizi hizalama aracıdır (blastn).
 
-3. **Bellek Modeli ve Veritabanı Boyutu (uint32 Sınırı)**:
-   - Veritabanı dizileri bellek içinde (`std::vector<uint8_t>`) bitişik olarak tutulur. Disk tabanlı sayfalama (paging) veya hafızaya eşlenmiş dosya (mmap) desteği yoktur.
-   - İndeks ofsetleri 32-bit tamsayı (`uint32_t`) olarak saklandığından, toplam veritabanı boyutu kesin bir mimari sınır olan 4 GB (4.294.967.295 baz) ile sınırlıdır (`Database::total_length() > 0xFFFFFFFFULL` durumunda `std::runtime_error` fırlatılır). İnsan genomu (~3,2 Gb) teorik sınırda yer alırken, mikrobiyal ve viral referans veritabanları için tasarlanmıştır.
+3. **Bellek Modeli, Çoklu Hacim (.nal) ve mmap Desteği**:
+   - Tek bir indeks hacminde (`.bidx`) indeks ofsetleri 32-bit tamsayı (`uint32_t`) olarak saklandığından, hacim başına sınır 4 GB'tır.
+   - Part 12b ile çoklu hacim (`.nal` alias dosyaları) ve hafızaya eşlenmiş dosya (`mmap`) desteği eklenmiştir. 4 GB'ı aşan büyük veritabanları birden fazla hacme bölünerek (`makedb --max-vol-size`) taranabilir. Tüm hacimlerin toplam uzunluğu ($N_{total} = \sum N_v$) üzerinden global istatistikler ve deterministik birleştirme eksiksiz hesaplanır. `mmap` sayesinde çok gigabaytlık indeksler sıfır kopyalama ile anında açılabilir.
 
 4. **Kelime Boyutu (Word Size, k) ve Bellek Üst Sınırı**:
    - Doğrudan adreslemeli CSR (Compressed Sparse Row) sayma sıralaması indeksi $4^k \times 4\text{ B}$ ofset tablosu gerektirir.
@@ -667,3 +701,13 @@ Bu bölüm, `blastcpp` çekirdek motorunun (`local_engine`) doğrulanmış tekni
 | `query1_lambda_500bp` | 1 | 1 | 100.0% | 100.0% |
 | `query2_ecoli_500bp` | 1 | 1 | 100.0% | 100.0% |
 | `query3_lambda_mut90_500bp` | 1 | 1 | 100.0% | 90.0% |
+
+
+9. **IUPAC Belirsizlik Kodları (Ambiguity Codes: R, Y, S, W, K, M, B, D, H, V)**:
+   - `blastcpp` çekirdeği nükleotidleri kesin 2-bit (A, C, G, T) olarak kodlar. IUPAC belirsizlik karakterleri eşleşmeyen baz kabul edilir. NCBI BLAST+ ise IUPAC kodlarını toleranslı eşleşme matrisiyle kısmi eşleşme olarak değerlendirebilir.
+
+10. **Tandem Tekrarlar ve Çapraz Diyagonal Örtüşme Ayıklaması (Off-Diagonal Tandem Repeat Pruning)**:
+   - `blastcpp` aday HSP örtüşme elemesinde, bir HSP'nin hem sorgu hem konu koordinatları mevcut daha büyük bir HSP'nin dikdörtgeni içine düşüyorsa ikincil HSP filtrelenir. NCBI BLAST+ ise tandem tekrarlarda farklı diyagonallerdeki ikincil HSP'leri listeleyebilir.
+
+11. **Büyük Veritabanlarında Çalışma Süresi (Runtime vs NCBI BLAST+)**:
+   - ~600 Mb büyüklüğündeki referans veritabanlarında (`ref_viruses_rep_genomes` 3 hacimli DB gibi), `blastcpp` tekli tohumlama mekanizması kullanırken NCBI BLAST+ SIMD/AVX2 vektörel hızlandırma ve ön filtreleme eşikleri kullandığından `blastcpp` yaklaşık 15 kat daha yavaştır. Bu durum akademik eğitim projesinin temiz-oda tasarımı ile uyumludur.

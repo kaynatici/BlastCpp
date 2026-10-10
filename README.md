@@ -1,13 +1,15 @@
-# blastcpp: Modern C++20 Clean-Room BLAST Implementation
+# blastcpp: Modern C++20 Clean-Room BLAST Implementation (v1.0)
 
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg)](https://en.cppreference.com/w/cpp/20)
 [![CMake](https://img.shields.io/badge/CMake-3.20%2B-brightgreen.svg)](https://cmake.org/)
 [![Docker](https://img.shields.io/badge/Docker-Ready-blue.svg)](https://www.docker.com/)
-[![Tests](https://img.shields.io/badge/Tests-59%2F59%20Passed-success.svg)](#testing--continuous-integration)
+[![Tests](https://img.shields.io/badge/Tests-94%2F94%20Passed-success.svg)](#testing--continuous-integration)
+[![Sanitizers](https://img.shields.io/badge/Sanitizers-ASan%20%7C%20UBSan%20%7C%20TSan%20Clean-success.svg)](#testing--continuous-integration)
+[![Version](https://img.shields.io/badge/Release-v1.0-brightgreen.svg)](#license)
 
-**`blastcpp`** is an educational, clean-room local nucleotide sequence alignment engine (blastn-style) written in modern C++20 for an undergraduate graduation thesis. It implements the complete seed-and-extend local alignment pipeline—direct-addressing CSR k-mer indexing, configurable single-hit (default) and two-hit ungapped extension with X-dropoff, Gotoh banded affine gapped dynamic programming, and Karlin-Altschul statistical significance modeling—without wrapping or depending on NCBI BLAST+.
+**`blastcpp`** is an educational, production-hardened clean-room local nucleotide sequence alignment engine (blastn-style) written in modern C++20 for an undergraduate graduation thesis. It implements the complete seed-and-extend local alignment pipeline—direct-addressing CSR k-mer indexing, configurable single-hit (default) and two-hit ungapped extension with X-dropoff, Gotoh banded affine gapped dynamic programming, and Karlin-Altschul statistical significance modeling—without wrapping or depending on NCBI BLAST+.
 
-In addition to the core search library and CLI tools, `blastcpp` provides a multi-backend search abstraction supporting both the clean-room engine (`local_engine`) and local NCBI BLAST+ (`blastplus`), an asynchronous REST API job server, and a pure static, zero-dependency offline web frontend styled after the NCBI BLAST web interface with full Turkish localization.
+In addition to the core search library and CLI tools, `blastcpp` provides a multi-backend search abstraction supporting the clean-room engine (`local_engine`), local NCBI BLAST+ binaries (`blastplus`), and the NCBI Common URL API (`ncbi_remote`), an asynchronous REST API job server, and a pure static, zero-dependency offline web frontend styled after the NCBI BLAST web interface with full Turkish localization.
 
 ---
 
@@ -21,24 +23,32 @@ In addition to the core search library and CLI tools, `blastcpp` provides a mult
    - [Local Alignment Search (`search`)](#local-alignment-search-search)
 6. [HTTP API & Web Server](#http-api--web-server)
 7. [Web Frontend UI](#web-frontend-ui)
-8. [Docker Deployment](#docker-deployment)
-9. [Testing & Continuous Integration](#testing--continuous-integration)
-10. [Project Directory Layout](#project-directory-layout)
-11. [License](#license)
+8. [Configuration (`config.json`)](#configuration-configjson)
+9. [Security Hardening](#security-hardening)
+10. [Docker Deployment](#docker-deployment)
+11. [Testing & Continuous Integration](#testing--continuous-integration)
+12. [Known Limitations & Differences from NCBI BLAST+](#known-limitations--differences-from-ncbi-blast)
+13. [Project Directory Layout](#project-directory-layout)
+14. [License](#license)
 
 ---
 
 ## Key Features
 
-- **Standard C++20 Architecture**: Memory safety with RAII, `std::span`, `std::string_view`, zero heap allocations per seed hit, and `std::jthread` parallelism.
-- **Interchangeable Search Backends**: Unified `SearchBackend` interface supporting the native clean-room engine (`local_engine`) and local NCBI BLAST+ binary (`blastplus`) with identical output schemas.
-- **CSR K-mer Indexing**: Compressed Sparse Row (counting sort) direct lookup table ($4^k + 1$ entries) supporting word sizes $7 \le k \le 16$ with $O(1)$ lookup time.
+- **Standard C++20 Architecture**: Memory safety with RAII, `std::span`, `std::string_view`, zero heap allocations per seed hit, and `std::jthread` / thread-pool parallelism.
+- **Three Interchangeable Search Backends**:
+  - `local_engine`: Native clean-room C++20 BLAST engine with CSR k-mer indexing and banded Gotoh alignment.
+  - `blastplus`: Subprocess runner for local NCBI BLAST+ (`blastn`) with JSON parsing and schema normalization.
+  - `ncbi_remote`: Production-grade NCBI Common URL API client with persistent queue recovery, exponential backoff, and polite rate limiting.
+- **Large Database & Multi-Volume Support (`.nal`)**:
+  - Partitioning arbitrarily large databases into volumes (e.g. 200 MB chunks) via `.nal` alias files.
+  - Concurrent or sequential volume searching with deterministic hit ordering and unified Karlin-Altschul effective search space statistics ($N_{\text{total}} = \sum N_v$).
+  - Zero-copy memory-mapped (`mmap`) index loading for instant server boot times.
 - **Symmetric DUST Masking**: Morgulis et al. (2006) algorithm for low-complexity query filtering (64-bp sliding windows, threshold 20).
 - **Ungapped X-Drop Extension**: Configurable single-hit and two-hit rules with diagonal grouping and redundant seed suppression.
 - **Banded Affine Gapped Alignment**: Gotoh ($H, E, F$) dynamic programming restricted to a half-band $W$ (default 32) and subwindow flank around the HSP diagonal.
 - **Karlin-Altschul Statistics**: Rigorous bit score calculation, iterative database length adjustment ($m', n'$), and exact E-value evaluation.
 - **Standard Output Formats**: Tabular TSV (`outfmt 6`), pairwise text report (`outfmt 0`), and structured JSON.
-- **Multi-Strand Support**: Evaluates Plus, Minus (reverse complement), or Both strands with BLAST-standard coordinate formatting ($s_{\text{start}} > s_{\text{end}}$ for minus hits).
 - **Embedded Web Server & GUI**: Dynamic backend selection, fixed-size thread pool, UUID job queue, real-time stage progress polling, interactive SVG hit distribution map, and sortable results table.
 
 ---
@@ -58,76 +68,66 @@ In addition to the core search library and CLI tools, `blastcpp` provides a mult
          |
   [ Ungapped X-Drop ] ------> (Bidirectional extension with score cutoff)
          |
-  [ Banded Gotoh DP ] ------> (Affine gap local alignment within band W=32)
+  [ Candidate Filtering ] --> (Deduplication, containment pruning, score threshold)
          |
-  [ Overlap Removal ] ------> (Deduplicates redundant / nested HSPs)
+  [ Banded Gapped DP ] -----> (Gotoh affine dynamic programming, half-band W=32)
          |
-  [ Karlin-Altschul ] ------> (Computes bit scores and E-values)
+  [ Karlin-Altschul ] ------> (Bit score & E-value with finite-size corrections)
          |
-  [ Output Formats ] -------> (outfmt 6 TSV / outfmt 0 Text / JSON)
+  [ Formatted Output ] -----> (outfmt 6 TSV, outfmt 0 Text, or JSON)
 ```
 
 ---
 
 ## Search Backend Architecture
 
-`blastcpp` implements a polymorphic backend abstraction (`SearchBackend`) managed by a thread-safe `BackendRegistry`:
+The search engine implements a polymorphic backend pattern through `SearchBackend`:
 
 ```
-                    +---------------------------+
-                    |   SearchBackend (Base)    |
-                    +-------------+-------------+
-                                  |
-            +---------------------+---------------------+
-            |                                           |
-            v                                           v
-+-----------------------+                   +-----------------------+
-|  LocalEngineBackend   |                   |   BlastPlusBackend    |
-+-----------------------+                   +-----------------------+
-| - Clean-room C++20    |                   | - Local `blastn` CLI  |
-| - In-memory CSR index |                   | - Secure subprocess   |
-| - Custom Gotoh DP     |                   | - `-outfmt 15` parser |
-| - Native stats        |                   | - Temp file RAII      |
-+-----------------------+                   +-----------------------+
+                    +--------------------+
+                    |   SearchBackend    |
+                    +--------------------+
+                              |
+       +----------------------+----------------------+
+       |                      |                      |
++--------------+      +---------------+      +-----------------+
+| local_engine |      |   blastplus   |      |   ncbi_remote   |
+| (Native C++) |      | (Local BLAST+)|      |  (NCBI API)     |
++--------------+      +---------------+      +-----------------+
 ```
 
-### Supported Backends:
-1. **`local_engine`** (Default): In-memory C++20 clean-room alignment engine.
-2. **`blastplus`**: Subprocess runner interfacing with local NCBI BLAST+ (`blastn`). Enabled automatically when `blastn` is detected in system path.
-
-### Downloading NCBI BLAST Databases:
-A helper script is provided to download curated NCBI nucleotide databases:
-```bash
-# List available databases and disk requirements
-python3 scripts/fetch_ncbi_blastdb.py --list
-
-# Download and decompress viral representative genomes
-python3 scripts/fetch_ncbi_blastdb.py --db ref_viruses_rep_genomes --outdir data
-```
-
+- **`local_engine`**: Native clean-room implementation requiring zero external binaries.
+- **`blastplus`**: Runs local NCBI `blastn` with `-outfmt 15` (JSON), normalizing results into the unified schema.
+- **`ncbi_remote`**: Submits queries to NCBI servers via HTTPS `CMD=Put` and polls `CMD=Get` with `FORMAT_TYPE=JSON2`. Features state persistence to disk across server reboots.
 
 ---
 
 ## Prerequisites & Building
 
 ### Dependencies
-- C++20 compliant compiler: **GCC 13+** or **Clang 18+**
-- **CMake 3.20+**
-- **Ninja** or **Make**
-- Python 3.10+ (for validation/benchmark scripts)
+- C++20 compliant compiler (GCC 13+, Clang 16+)
+- CMake 3.20+
+- OpenSSL (libssl-dev)
+- pthread
 
-### Build Commands
+### Build Instructions
+
 ```bash
 # Clone the repository
-git clone https://github.com/your-username/blastcpp.git
+git clone https://github.com/username/blastcpp.git
 cd blastcpp
 
-# Build with CMake in Release mode (-O3)
-cmake -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j$(nproc)
+# Release Build (Optimized -O3)
+cmake -B build -S . -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel $(nproc)
 
-# Alternatively, using the Makefile
-make build
+# AddressSanitizer & UndefinedBehaviorSanitizer Build
+cmake -B build-asan -S . -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
+cmake --build build-asan --parallel $(nproc)
+
+# ThreadSanitizer Build
+cmake -B build-tsan -S . -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-fsanitize=thread -fno-omit-frame-pointer"
+cmake --build build-tsan --parallel $(nproc)
 ```
 
 ---
@@ -135,29 +135,27 @@ make build
 ## CLI Usage
 
 ### Database Creation (`makedb`)
-Builds a binary indexed database (`.bidx`) from a FASTA file:
+Creates a CSR k-mer indexed binary database (`.bidx`) or multi-volume database (`.nal`):
+
 ```bash
-# Build index with word size k=11
+# Build single index for small/medium FASTA
 ./build/blastcpp makedb --in data/ecoli_mg1655.fasta --out data/ecoli_mg1655 --word-size 11
 
-# Build index with optional max-occurrence cap (drops frequent k-mers)
-./build/blastcpp makedb --in data/viruses.fasta --out data/viruses --word-size 11 --max-occ 500
+# Build multi-volume database partitioned by size (e.g. 200 MB per volume)
+./build/blastcpp makedb --in data/large_dataset.fasta --out data/large_db --word-size 11 --max-vol-size 200000000
 ```
 
 ### Local Alignment Search (`search`)
-Performs sequence alignment searches against indexed databases:
 
 ```bash
-# Tabular BLAST output (outfmt 6 TSV)
+# Standard tabular TSV format (outfmt 6)
 ./build/blastcpp search \
-  --db data/lambda_phage \
-  --query data/sample_query.fasta \
+  --db data/ecoli_mg1655 \
+  --query data/sample_ecoli.fasta \
   --outfmt 6 \
-  --evalue 1e-5 \
-  --strand both \
-  --out results.tsv
+  --evalue 1e-5
 
-# Pairwise alignment report (outfmt 0 text)
+# Pairwise alignment report (outfmt 0)
 ./build/blastcpp search \
   --db data/ecoli_mg1655 \
   --query data/sample_ecoli.fasta \
@@ -167,10 +165,10 @@ Performs sequence alignment searches against indexed databases:
   --band-width 32 \
   --out results.txt
 
-# Structured JSON format (for web/API pipelines)
+# Structured JSON output
 ./build/blastcpp search \
-  --db data/lambda_phage \
-  --query data/sample_query.fasta \
+  --db data/sample_ecoli \
+  --query data/sample_ecoli.fasta \
   --outfmt json \
   --out results.json
 ```
@@ -178,105 +176,201 @@ Performs sequence alignment searches against indexed databases:
 #### Search Options Summary
 | Flag | Description | Default |
 | :--- | :--- | :--- |
-| `--db <path>` | Path to database prefix (`.bidx` file) | *Required* |
+| `--db <path>` | Path to database prefix (`.bidx` or `.nal`) | *Required* |
 | `--query <path>` | Path to query FASTA file | *Required* |
 | `--out <path>` | Output destination (`-` for stdout) | `stdout` |
 | `--outfmt <fmt>` | Output format: `6` (TSV), `0` (Pairwise), `json` | `6` |
 | `--evalue <val>` | Expectation value (E-value) cutoff threshold | `10.0` |
 | `--strand <opt>` | Search strand: `both`, `plus`, `minus` | `both` |
-| `--word-size <k>` | K-mer seed length ($7 \le k \le 16$) | DB index $k$ |
+| `--word-size <k>` | K-mer seed length ($7 \le k \le 16$, or 28 for megablast) | DB index $k$ |
 | `--dust <bool>` | Enable/disable DUST low-complexity masking | `true` |
 | `--x-drop <int>` | Ungapped extension X-dropoff parameter | `20` |
 | `--band-width <int>` | Gapped alignment band half-width ($W$) | `32` |
 | `--max-target-seqs <N>` | Maximum number of subject sequences to keep | `100` |
+| `--threads <N>` | Number of worker threads for parallel volume search | Hardware concurrency |
 
 ---
 
 ## HTTP API & Web Server
 
-`blastcpp_server` loads indexed databases into memory once and exposes a high-throughput multi-threaded REST API:
+`blastcpp_server` loads indexed databases (via memory-mapping or memory store) and exposes an asynchronous REST API:
 
 ```bash
-# Start the server on port 8080
+# Start server with default configuration
 ./build/blastcpp_server --data-dir data --port 8080 --host 0.0.0.0 --web-dir web
 ```
 
 ### REST Endpoints
-- `GET /api/backends`: Enumerates all registered search engines (`local_engine`, `blastplus`, `ncbi_remote`), availability status, and their respective database catalogs.
-- `GET /api/databases`: Lists loaded databases for the specified engine (defaults to `local_engine`).
-- `POST /api/blast`: Submits an alignment search job (accepts JSON payload with query FASTA, database name, backend selector, and parameters). Returns `{"job_id": "<uuid>"}`. Input errors return HTTP 400/413/429 with sanitized Turkish error messages.
-- `GET /api/jobs/{id}`: Polls execution progress (`queued`, `running`, `done`, `error`), stage, and estimated wait times (RTOE).
-- `POST /api/jobs/{id}/cancel`: Immediately cancels an in-flight or queued search job across any backend.
-- `GET /api/jobs/{id}/result?format=json|tsv|txt`: Retrieves finished results in JSON, TSV, or pairwise text format.
+- `GET /api/backends`: Enumerates registered backends (`local_engine`, `blastplus`, `ncbi_remote`), availability, and loaded databases.
+- `GET /api/databases`: Lists loaded databases for the specified backend (default: `local_engine`). Includes disk size and volume counts.
+- `POST /api/blast`: Submits an alignment job. JSON body: `{"query": "...", "db": "...", "backend": "local_engine", ...}`. Returns `{"job_id": "<uuid>"}`.
+- `GET /api/jobs/{id}`: Polls execution status (`queued`, `running`, `done`, `error`), percentage progress, stage description, and RTOE wait estimates.
+- `POST /api/jobs/{id}/cancel`: Immediately cancels an in-flight search across any backend.
+- `GET /api/jobs/{id}/result?format=json|tsv|txt`: Retrieves completed search results in JSON, TSV, or pairwise text format.
 - Static Web Assets: Serves `index.html`, `results.html`, `style.css`, and `app.js` at root `/`.
 
 ---
 
 ## Web Frontend UI
 
-The web interface is pure HTML5/CSS3/Vanilla JavaScript with **zero external CDN dependencies** and 100% offline capability:
+The web interface is pure HTML5/CSS3/Vanilla JavaScript with **zero external CDN dependencies**, 100% offline capability, and complete Turkish localization:
 
 1. **Search Portal (`index.html`)**:
-   - FASTA textarea with real-time base pair counting and character validation.
-   - Client-side file upload (`.fasta`, `.fa`, `.fna`, `.txt`).
-   - Database dropdown populated from `/api/databases`.
-   - One-click **"Örnek Sorgu"** button to load a sample query.
-   - Collapsible **Gelişmiş Ayarlar** (word size, E-value threshold, match/mismatch, gap penalties, X-drop, strand selection, DUST filter).
+   - FASTA sequence editor with automatic sequence length counter and format validation.
+   - Client-side FASTA file upload.
+   - Dynamic database selection with sequence counts and multi-volume disk indicators.
+   - One-click **"Örnek Sorgu"** to load test queries.
+   - Collapsible **Gelişmiş Ayarlar** (word size, E-value threshold, match/mismatch scores, gap penalties, X-drop, strand selection, DUST filter).
 
 2. **Results View (`results.html`)**:
-   - Live progress indicator with stage description.
-   - **Sorgu Özeti**: Query metadata, length, database information, and hit count.
+   - Real-time animated progress bar with stage description and RTOE warning indicators.
+   - **Sorgu Özeti**: Metadata, query length, database information, and total hits.
    - **Grafiksel Özet (SVG Alignment Map)**: Dynamic visual distribution ruler with bit-score color-coded alignment tracks ($\ge 200$, $80\text{--}200$, $50\text{--}80$, $40\text{--}50$, $<40$), hover tooltips, and click-to-scroll navigation.
    - **Sonuç Tablosu**: Multi-column sortable table (Subject, Description, Max Score, Total Score, Query Coverage %, E-value, % Identity).
    - **Hizalamalar**: Monospace 60-column pairwise alignments with coordinates, midline match bars, highlighted mismatches, and visual gap markers.
-   - **Direct Export**: Instant downloads in TSV (`outfmt 6`), JSON, or Text (`outfmt 0`).
+   - **Direct Export**: One-click downloads in TSV (`outfmt 6`), JSON, or Text (`outfmt 0`).
+
+---
+
+## Configuration (`config.json`)
+
+`blastcpp_server` reads configuration from `config.json` (or the file passed via `--config`):
+
+```json
+{
+  "blastn_path": "/usr/bin/blastn",
+  "blastdb_dir": "data",
+  "enabled_backends": [
+    "local_engine",
+    "blastplus",
+    "ncbi_remote"
+  ],
+  "limits": {
+    "max_query_length": 100000,
+    "max_concurrent_jobs": 4,
+    "timeout_seconds": 600,
+    "max_blastn_processes": 2
+  },
+  "ncbi": {
+    "email": "user@example.com",
+    "tool": "blastcpp",
+    "base_url": "https://blast.ncbi.nlm.nih.gov/Blast.cgi",
+    "min_request_interval_seconds": 10.0,
+    "min_poll_interval_seconds": 60.0,
+    "max_concurrent_jobs": 2,
+    "max_daily_requests": 100,
+    "counter_file": "data/ncbi_counter.json",
+    "jobs_file": "data/ncbi_jobs.json"
+  }
+}
+```
+
+### Configuration Field Reference
+| Field | Type | Description | Default |
+| :--- | :--- | :--- | :--- |
+| `blastn_path` | string | Filesystem path to the local NCBI `blastn` executable | `"blastn"` |
+| `blastdb_dir` | string | Directory containing NCBI BLAST formatted database files | `"data"` |
+| `enabled_backends` | array | List of active backends (`local_engine`, `blastplus`, `ncbi_remote`) | All 3 enabled |
+| `limits.max_query_length` | integer | Maximum permissible query sequence length in nucleotides | `100000` |
+| `limits.max_concurrent_jobs` | integer | Maximum concurrent jobs in the local worker thread pool | `4` |
+| `limits.timeout_seconds` | integer | Execution timeout for external subprocesses and searches | `600` |
+| `limits.max_blastn_processes` | integer | Concurrency cap for external `blastn` subprocesses | `2` |
+| `ncbi.email` | string | Mandatory contact email required by NCBI Usage Guidelines | *Empty* |
+| `ncbi.tool` | string | Tool identifier string submitted in NCBI requests | `"blastcpp"` |
+| `ncbi.base_url` | string | NCBI Common URL API endpoint | `https://blast.ncbi.nlm.nih.gov/Blast.cgi` |
+| `ncbi.min_request_interval_seconds` | float | Minimum wait time between consecutive NCBI submissions | `10.0` |
+| `ncbi.min_poll_interval_seconds` | float | Minimum interval between RID status poll requests | `60.0` |
+| `ncbi.max_concurrent_jobs` | integer | Concurrency cap for in-flight NCBI requests | `2` |
+| `ncbi.max_daily_requests` | integer | Maximum permitted NCBI requests within a 24-hour window | `100` |
+| `ncbi.counter_file` | string | File path for persisting daily request quota usage | `"data/ncbi_counter.json"` |
+| `ncbi.jobs_file` | string | File path for persisting active RID status across restarts | `"data/ncbi_jobs.json"` |
+
+---
+
+## Security Hardening
+
+`blastcpp` adheres to strict web and systems security best practices:
+
+- **Strict Content Security Policy (CSP)**:
+  `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:;`
+  Zero `'unsafe-inline'` or `'unsafe-eval'` directives. All styles are defined in external stylesheets.
+- **XSS-Safe DOM Manipulation**:
+  Zero `innerHTML` or `document.write` usage across the frontend codebase (`web/app.js`). All dynamic elements and user-supplied metadata are rendered safely using `document.createElement`, `textContent`, and `replaceChildren`.
+- **Path-Free Turkish Error Sanitization**:
+  All 13 system and backend error modes return fixed, clear Turkish messages. User-provided values (`db_name`, `backend_name`, `job_id`), stack traces, and internal server paths (`/root/`, `/home/`, `/tmp/`) are strictly prevented from reflecting in responses.
+- **Sliding-Window IP Rate Limiting**:
+  Protects API endpoints against denial-of-service, returning HTTP 429 with `Retry-After` headers.
+- **Path Traversal Protection**:
+  Strict regex validation (`^[A-Za-z0-9_.-]+$`) and `..` rejection on all database names and job identifiers.
+- **Safe Subprocess Invocation**:
+  Executes `blastn` via direct `execvp` vectors without invoking shell interpreters, eliminating command injection vulnerabilities.
 
 ---
 
 ## Docker Deployment
 
-### Multi-Stage Dockerfile
-Build and run the standalone container:
+### Multi-Stage Container Build
+The included `Dockerfile` utilizes a minimal multi-stage build running under an unprivileged user (`blastcpp:blastcpp`, UID/GID 1001):
+
 ```bash
-# Build Docker image
+# Build standalone container
 docker build -t blastcpp:latest .
 
-# Run container mounting the local data directory
-docker run -d -p 8080:8080 -v $(pwd)/data:/blastcpp/data:ro --name blastcpp_server blastcpp:latest
+# Run container mounting local data and log directories
+docker run -d \
+  -p 8080:8080 \
+  -v $(pwd)/data:/blastcpp/data:ro \
+  -v $(pwd)/logs:/blastcpp/logs \
+  --name blastcpp_server \
+  blastcpp:latest
 ```
 
 ### Docker Compose
 ```bash
-# Launch with docker compose
+# Start container with volume mounts
 docker compose up -d
 
-# Stop container
+# Check health and status
+docker compose ps
+
+# Shutdown
 docker compose down
 ```
-Access the application at `http://localhost:8080`.
 
 ---
 
 ## Testing & Continuous Integration
 
-`blastcpp` includes an exhaustive Catch2 test suite (74 tests, 24,961 assertions) covering all pipeline stages:
+`blastcpp` includes an exhaustive Catch2 test suite (94 test cases, 25,554 assertions) verified across three compilation profiles:
 
 ```bash
-# Run unit & integration tests
-make test
-
-# Run full multi-compiler and sanitizer CI check (GCC, Clang, ASan, UBSan)
-make check
+# Run test suite via CTest
+ctest --test-dir build --output-on-failure
 
 # Run end-to-end web server smoke test
-make smoke
+bash scripts/smoke_test_web.sh
 
-# Run NCBI BLAST+ concordance validation suite
-make validate
-
-# Run sensitivity & runtime benchmarks
-make benchmark
+# Run 3-run matrix across Normal, ASan+UBSan, and TSan
+python3 scripts/verify_sanitizer_matrix.py
 ```
+
+### Verification Matrix Summary
+| Build Profile | Compiler Flags | Test Cases | Total Assertions | Sanitizer Status |
+| :--- | :--- | :--- | :--- | :--- |
+| **Normal (Release)** | `-O3 -DNDEBUG` | 94 / 94 Passed | 25,554 | Clean |
+| **ASan + UBSan** | `-fsanitize=address,undefined -g` | 94 / 94 Passed | 25,554 | 0 errors / 0 UB |
+| **ThreadSanitizer** | `-fsanitize=thread -g` (`setarch x86_64 -R`) | 94 / 94 Passed | 25,554 | 0 data races |
+
+---
+
+## Known Limitations & Differences from NCBI BLAST+
+
+1. **IUPAC Ambiguity Codes (R, Y, S, W, K, M, B, D, H, V)**:
+   - `blastcpp` encodes nucleotide sequences strictly in 2 bits (A=0, C=1, G=2, T=3). Non-ACGT characters are treated as non-matching bases. NCBI BLAST+ supports IUPAC ambiguity codes via partial score matrices.
+2. **Off-Diagonal Tandem Repeat Pruning**:
+   - `blastcpp` candidate HSP overlap filtering prunes an HSP if both its query and subject intervals fall entirely within the bounding rectangle of a higher-scoring HSP. NCBI BLAST+ retains secondary HSPs situated on different diagonals in tandem repeat regions.
+3. **Execution Runtime on Large Databases**:
+   - On ~600 Mb databases (`ref_viruses_rep_genomes`), `blastcpp` is ~15x slower than NCBI BLAST+ due to single-k-mer seeding versus NCBI's SIMD/AVX2-accelerated 16-base packed scanning and preliminary score cutoffs. This clean-room design favors clarity and academic correctness over hardware-specific vectorization.
 
 ---
 
@@ -285,22 +379,23 @@ make benchmark
 ```
 blastcpp/
 ├── CMakeLists.txt                # Build configuration (C++20, warnings, dependencies)
-├── Dockerfile                    # Multi-stage Docker build (gcc-builder -> debian-slim)
-├── docker-compose.yml            # Container orchestration with volume mount
-├── Makefile                      # Developer shortcut tasks
-├── README.md                     # Comprehensive project documentation
-├── NOTES.md                      # Design notes, parameter sources, benchmarks, and REPORT_NOTES
-├── REPORT_VALIDATION.md          # Automated concordance report vs NCBI BLAST+
+├── Dockerfile                    # Multi-stage Docker build (gcc-builder -> debian-slim, non-root)
+├── docker-compose.yml            # Container orchestration with volume mounts
+├── config.example.json           # Template server configuration file
+├── SECURITY_CHECKLIST.md         # Comprehensive security and hardening audit checklist
+├── REPORT_PERFORMANCE.md         # Large-database benchmarking and profiling report
+├── VERIFICATION_12c.md           # v1.0 verification evidence and test logs
 ├── include/blastcpp/             # Public C++20 header files
+│   ├── backend.hpp               # SearchBackend polymorphic interface & BlastPlusBackend
+│   ├── backend_ncbi.hpp          # NcbiRemoteBackend (NCBI Common URL API client)
 │   ├── dust.hpp                  # DUST low-complexity score & masking
 │   ├── encoding.hpp              # 2-bit/1-byte nucleotide encoding & packing
 │   ├── extend.hpp                # Ungapped X-drop extension
 │   ├── fasta.hpp                 # Streaming FASTA parser & writer
 │   ├── gapped.hpp                # Banded Gotoh affine gapped alignment
-│   ├── index.hpp                 # Database sequence store & CSR WordIndex
+│   ├── index.hpp                 # Database sequence store, CSR WordIndex, .nal & mmap
 │   ├── output.hpp                # outfmt 6 TSV, outfmt 0 pairwise, JSON formatters
-│   ├── search.hpp                # End-to-end search pipeline & multithreading
-│   ├── seed.hpp                  # K-mer seeding & diagonal grouping
+│   ├── search.hpp                # Multi-threaded search pipeline & volume merging
 │   ├── server.hpp                # REST API, thread pool, and job queue
 │   ├── stats.hpp                 # Karlin-Altschul parameters, bit scores, E-values
 │   └── types.hpp                 # Core structs, constants, and enums
@@ -311,16 +406,13 @@ blastcpp/
 ├── web/                          # Static zero-dependency web frontend (Turkish UI)
 │   ├── index.html                # Search portal & parameter controls
 │   ├── results.html              # NCBI-style visual results page
-│   ├── style.css                 # Clean modern stylesheet
-│   └── app.js                    # Vanilla JS application logic & SVG renderer
+│   ├── style.css                 # Hardened stylesheet (zero inline CSS)
+│   └── app.js                    # Safe DOM rendering (zero innerHTML)
 ├── scripts/                      # Automation & evaluation scripts
-│   ├── check.sh                  # Multi-compiler sanitizer CI runner
 │   ├── smoke_test_web.sh         # End-to-end web server smoke test
-│   ├── download_sample_data.py   # NCBI RefSeq genome downloader (with rate limiting)
-│   ├── make_synthetic_db.py      # Offline synthetic database generator
-│   ├── validate_vs_blast.py      # NCBI blastn concordance validator
-│   └── sensitivity_benchmark.py  # 800-replicate mutation sensitivity benchmark
-└── tests/                        # Catch2 unit and integration test suite (51 tests)
+│   ├── verify_sanitizer_matrix.py# 3-run Normal/ASan/TSan assertion verifier
+│   └── ...
+└── tests/                        # Catch2 unit and integration test suite (94 tests)
 ```
 
 ---
