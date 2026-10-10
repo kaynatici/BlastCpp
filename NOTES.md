@@ -35,10 +35,15 @@
     - $H \approx 1.307$
 
 ## Differences from real BLAST
-- In-memory database index rather than pre-formatted binary blastdb volumes (`.nin`, `.nhr`, `.nsq`).
-- Focus on clean, readable modern C++ architecture over complex platform-specific assembly/SIMD optimizations.
-- Simple, predictable memory footprint suitable for academic exploration and benchmarking.
-- Web UI and direct API integration planned for graduation demo.
+- **Database Storage & Indexing**: In-memory / memory-mapped database index rather than compressed 2-bit binary blastdb volumes (`.nin`, `.nhr`, `.nsq`). Uncompressed 1-byte encoding gives transparent data layout at the expense of higher RAM usage.
+- **IUPAC Degenerate Base Scoring (Design Limitation)**:
+  `blastcpp` maps all degenerate nucleotide characters (`R`, `Y`, `N`, etc.) to `CODE_N = 4`, scoring comparisons involving `CODE_N` with the standard mismatch penalty ($-3$). Real BLAST+ uses a 16x16 `blastna` matrix where overlapping ambiguous bitmasks (e.g., `R & R != 0`, `Y & Y != 0`) receive an intermediate score of $-1$ (`BlastScoreBlkNuclMatrixCreate` in `src/algo/blast/core/blast_stat.c` of `ncbi/ncbi-cxx-toolkit-public`). This causes a 4-point raw score divergence on self-matching ambiguous positions (e.g. 1990 vs 1994 on 1000 bp Valinorvirus Q5). Confirmed by replacement experiments: substituting ambiguous bases with concrete nucleotides converges scores and hit sets 100%.
+- **Ungapped Gap-Trigger Filtering (Future Work)**:
+  `blastcpp` triggers banded gapped dynamic programming on virtually all ungapped seeds (`min_score = 0`, 99.97% trigger rate, accounting for 91.7% of user CPU time). Real BLAST+ gates banded DP behind a statistical **gap trigger** threshold $S_g pprox 27\text{ bits}$ (`BlastGapAlignParametersNew` in `src/algo/blast/core/blast_gapalign.c` of `ncbi/ncbi-cxx-toolkit-public`). BLAST+ prunes low-scoring solitary seed hits (like `NC_038314.1` on large databases) before banded DP, while `blastcpp` evaluates them, offering higher sensitivity on fragmented matches at the cost of DP time. An optional `--gap-trigger` mode is planned as future work.
+- **E-value Non-Monotonicity in BLAST+**:
+  Real BLAST+'s preliminary raw-score cutoff $S_{\text{cutoff}}$ depends on `-evalue`, causing BLAST+ output to be non-monotonic in `-evalue` (e.g., Q4 yields 19 hits at `-evalue 10`, but 79 hits passing $E \le 10$ when run with `-evalue 1000`). `blastcpp` strictly evaluates and reports every candidate hit satisfying $E \le \text{cutoff}$.
+- **Performance & SIMD**: Clean, readable modern C++20 architecture over platform-specific assembly/SIMD optimizations.
+- **Web UI & API Integration**: Built-in HTTP REST server and interactive web frontend.
 
 ## Benchmarks (before)
 

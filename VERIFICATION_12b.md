@@ -9,10 +9,10 @@
 6. **Timing Reconciliation**: Lower bound $12.02\text{ s} \times 250/579 = 5.19\text{ s}$ explains the 5.39 s cold median; spurious 3.01 s removed from headline.
 7. **Post-Optimization Profile**: 108,882 HSPs enter `align_gapped_banded` (91.71%, 6.53 s) because `min_score = 0` triggers DP on 99.97% of seeds; ungapped extension 4.35% (0.31 s); seeding 1.97% (0.14 s).
 8. **BLAST+ Concordance**: First 3 output lines reported for both engines. Q1 hits `NC_001416.1` at 903.0 vs 902.0 bits; Q3 hits at 677.5 vs 677.0 bits.
-9. **Q4 Verified Experimentally**: Tested with `-evalue 1000` filtered to $E \le 10.0$: BLAST+ jumps from 19 to 79 hits (all 79 matched in blastcpp, Jaccard 0.9634), proving difference is driven by BLAST+'s preliminary raw-score cutoff.
-10. **Q5 Root Causes Verified**: (a) Replacing `Y` with concrete `T` converges both tools to 5/5 homologous targets at 40.1 bits, E=0.91; (b) Missing hits in BLAST+ (`NC_038314.1`) fail BLAST+'s gap trigger threshold $S_g \approx 22\text{ bits}$ on large DBs. Full $O(mn)$ SW analysis proves 1994 vs 1990 raw score difference is 100% due to IUPAC ambiguous base scoring (-1 in BLAST+ vs -3 in blastcpp).
+9. **Q4 Verified Experimentally**: Tested with `-evalue 1000` filtered to $E \le 10.0$: BLAST+ jumps from 19 to 79 hits (all 79 matched in blastcpp, Jaccard 79/86 = 0.919), proving difference is driven by BLAST+'s preliminary raw-score cutoff (37 raw = 34.6 bits vs 36 raw = 33.7 bits).
+10. **Q5 Root Causes Verified**: (a) Replacing `Y` with concrete `T` converges both tools to 5/5 homologous targets at 40.1 bits, E=0.91; (b) Missing hits in BLAST+ (`NC_038314.1`) fail BLAST+'s gap trigger threshold $S_g \approx 27\text{ bits}$ on large DBs. Full $O(mn)$ SW analysis proves 1994 vs 1990 raw score difference is 100% due to IUPAC ambiguous base scoring (-1 in BLAST+ vs -3 in blastcpp).
 11. **Part 12a Wide-Window Re-Extension Productised**: Productised in `src/search.cpp` (lines 331–373); all 6 fragmented replicates (`R169`, `R015`, `R051`, `R075`, `R081`, `R115`) bridge into single end-to-end alignments; 80% ID cells rerun with product binary reach 94.5% (100bp), 100.0% (300bp), and 100.0% (1000bp).
-12. **Release Versioning**: Tagged **`v0.12b`** at commit `95f4d00` (productised wide-window re-extension, large-database volumes, optimizations). Sanitizer matrix clean: 25,249 assertions in 87 test cases across all 9 runs.
+12. **Release Versioning & Decisions**: Tag `v0.12a` predates productised re-extension; tag **`v0.12b`** at commit `95f4d00` contains it. IUPAC scoring documented as Option B (design limitation); gap trigger documented as future work. Sanitizer matrix clean: 25,249 assertions in 87 test cases across all 9 runs.
 
 ---
 
