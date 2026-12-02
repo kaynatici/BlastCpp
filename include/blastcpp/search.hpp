@@ -163,6 +163,12 @@ using ProgressCallback = std::function<void(double fraction, std::string_view st
  * @param stop Optional stop token; when a stop is requested the search throws SearchCancelled.
  * @return Populated QueryResult.
  */
+/**
+ * @brief Percentage (0-100) of the query covered by the union of the HSPs'
+ * query intervals.
+ */
+[[nodiscard]] double query_coverage_percent(size_t query_len, const std::vector<Hsp>& hsps);
+
 [[nodiscard]] QueryResult search(
     const Database& db,
     const WordIndex& index,
