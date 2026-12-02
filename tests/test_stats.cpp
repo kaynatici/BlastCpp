@@ -20,9 +20,9 @@ TEST_CASE("Stats: KarlinParams lookup and validation", "[stats]") {
     SECTION("Ungapped +2/-3 scoring parameters") {
         ScoringScheme s(2, -3, 5, 2);
         auto p = get_karlin_params(s, AlignmentType::Ungapped);
-        CHECK_THAT(p.lambda, WithinAbs(0.55, 1e-9));
-        CHECK_THAT(p.K, WithinAbs(0.21, 1e-9));
-        CHECK_THAT(p.H, WithinAbs(0.78, 1e-9));
+        CHECK_THAT(p.lambda, WithinAbs(0.634, 1e-9));
+        CHECK_THAT(p.K, WithinAbs(0.408, 1e-9));
+        CHECK_THAT(p.H, WithinAbs(0.912, 1e-9));
         CHECK(p.round_down == true);
     }
 

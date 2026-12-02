@@ -28,11 +28,16 @@ KarlinParams get_karlin_params(
     // 2. Ungapped +2 / -3
     if (mode == AlignmentType::Ungapped &&
         scoring.match == 2 && scoring.mismatch == -3) {
-        // Source: NCBI BLAST+ algo/blast/core/blast_stat.c (s_GetNuclValuesArray lines 3306-3313 sets *round_down = TRUE for reward=2, penalty=-3)
+        // The ungapped parameters NCBI BLAST+ computes for +2/-3 with uniform
+        // base frequencies, as printed by `blastn -reward 2 -penalty -3`
+        // ("Lambda 0.634 K 0.408 H 0.912"). They convert the 27-bit gap
+        // trigger to a raw score of 28, as in BLAST+. The earlier 0.55/0.21
+        // gave 31 and dropped valid weak hits.
+        // round_down: blast_stat.c s_GetNuclValuesArray sets it for reward=2, penalty=-3.
         return KarlinParams{
-            .lambda = 0.55,
-            .K = 0.21,
-            .H = 0.78,
+            .lambda = 0.634,
+            .K = 0.408,
+            .H = 0.912,
             .round_down = true
         };
     }
@@ -57,7 +62,7 @@ KarlinParams get_karlin_params(
         << " (" << (mode == AlignmentType::Gapped ? "Gapped" : "Ungapped") << ").\n"
         << "Supported schemes are:\n"
         << "  1) Gapped: match=+2, mismatch=-3, gap_open=5, gap_extend=2 (lambda=0.625, K=0.41, H=0.78)\n"
-        << "  2) Ungapped: match=+2, mismatch=-3 (lambda=0.55, K=0.21, H=0.78)\n"
+        << "  2) Ungapped: match=+2, mismatch=-3 (lambda=0.634, K=0.408, H=0.912)\n"
         << "  3) Ungapped: match=+1, mismatch=-3 (lambda=1.374, K=0.711, H=1.307)";
     throw std::invalid_argument(oss.str());
 }

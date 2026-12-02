@@ -298,11 +298,58 @@ TEST_CASE("search: the gap trigger drops weak seeds and keeps real hits", "[sear
     CHECK(kept_hsps.front().query_start == all_hsps.front().query_start);
     CHECK(kept_hsps.front().subj_start == all_hsps.front().subj_start);
 
-    // Short chance matches (11-15 bp, below 27 bits) are no longer extended.
+    // Short chance matches (11-13 bp, ungapped score below 27 bits) are no
+    // longer extended. The trigger applies to the ungapped score (raw 28 with
+    // the ungapped +2/-3 parameters); gapped extension never lowers it.
     CHECK(kept_hsps.size() < all_hsps.size());
     for (const auto& h : kept_hsps) {
-        CHECK(h.bit_score >= 27.0);
+        CHECK(h.score >= 28);
     }
+}
+
+namespace {
+
+// Query and subject sharing exactly one planted word of length `len`, with the
+// five bases on each side forced to mismatch so the ungapped score is 2 * len.
+std::vector<Hsp> planted_word_hsps(size_t len) {
+    std::string query = random_dna(300, 81);
+    std::string subject = random_dna(5'000, 82);
+    const size_t qpos = 120, spos = 2'500;
+    subject.replace(spos, len, query.substr(qpos, len));
+    const auto other = [](char c) { return c == 'A' ? 'C' : 'A'; };
+    for (size_t i = 1; i <= 5; ++i) {
+        subject[spos - i] = other(query[qpos - i]);
+        subject[spos + len - 1 + i] = other(query[qpos + len - 1 + i]);
+    }
+    const DatabaseIndex db = DatabaseIndex::build_from_records({SeqRecord{"subj", "", encode(subject)}}, 11);
+    SearchParams params; // default gap trigger: 27 bits
+    params.dust = false;
+    const auto result = search(db, SeqRecord{"q", "", encode(query)}, params);
+    std::vector<Hsp> planted;
+    for (const auto& hit : result.hits) {
+        for (const auto& h : hit.hsps) {
+            if (h.query_start <= qpos && h.query_end >= qpos + len && h.subj_start <= spos) {
+                planted.push_back(h);
+            }
+        }
+    }
+    return planted;
+}
+
+} // namespace
+
+TEST_CASE("search: 27-bit gap trigger matches BLAST+ (ungapped raw score 28)", "[search][gaptrigger]") {
+    // NCBI BLAST+ converts the 27-bit trigger with the ungapped +2/-3
+    // parameters lambda 0.634, K 0.408, giving a raw cutoff of 28. With the
+    // old lambda 0.55, K 0.21 the cutoff was 31, so an exact 14 bp match
+    // (score 28) was dropped and blastcpp reported far fewer weak hits than
+    // BLAST+ (0.6 vs 4.6 chance hits per query at E <= 10).
+    const auto fourteen = planted_word_hsps(14);
+    REQUIRE(fourteen.size() == 1);
+    CHECK(fourteen.front().score == 28);
+
+    // A 13 bp match (score 26) stays below the trigger, as in BLAST+.
+    CHECK(planted_word_hsps(13).empty());
 }
 
 TEST_CASE("SearchParams: gap trigger validation", "[search][gaptrigger]") {
