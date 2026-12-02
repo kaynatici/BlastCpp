@@ -43,7 +43,7 @@ struct EffectiveLengths {
  *
  * Supported schemes:
  *  - Gapped +2/-3 (gap_open 5, gap_extend 2): lambda=0.625, K=0.41, H=0.78
- *  - Ungapped +2/-3: lambda=0.55, K=0.21, H=0.78
+ *  - Ungapped +2/-3: lambda=0.634, K=0.408, H=0.912 (as reported by BLAST+)
  *  - Ungapped +1/-3: lambda=1.374, K=0.711, H=1.307
  *
  * @param scoring Scoring scheme (match, mismatch, gap penalties).
