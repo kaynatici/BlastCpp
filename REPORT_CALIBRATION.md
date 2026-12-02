@@ -7,6 +7,43 @@
 
 ---
 
+
+## 0. Current Results (2026-12-03 Full Validation)
+
+> [!NOTE]
+> This section supersedes the headline numbers below. Sections 1–5 are the 2026-10-09 study,
+> kept as a historical record. At that time blastcpp converted the 27-bit gap trigger with the
+> wrong ungapped Karlin parameters (λ 0.55, K 0.21 instead of λ 0.634, K 0.408 for +2/−3),
+> which explains part of its 6.63 vs 4.09 chance-hit rate in Section 1. The parameters were
+> fixed in PR #16 and sub-trigger ungapped HSPs are reported like BLAST+ since PR #18.
+
+**Run**: 2026-12-03, `python3 validation/run_validation.py --full` at commit `8a890fd`, seed 20261202.
+**Machine**: Intel Core i9-13980HX, WSL2 (Linux 6.6.87.2), NCBI BLAST+ 2.12.0, Python 3.12.3.
+**Parameters (both tools)**: blastn task, $k=11$, reward +2, penalty −3, gap 5/2, DUST on, one thread.
+**Raw data**: [`validation/reference/2026-12-03-full/results.json`](validation/reference/2026-12-03-full/results.json),
+interactive charts: [`report.html`](validation/reference/2026-12-03-full/report.html).
+
+1,000 random queries were searched against a random database; every hit is a chance hit, so at
+threshold $E \le x$ the expected number per query is about $x$.
+
+| Threshold $x$ | Expected | BLAST+ blastn | blastcpp | blastcpp (gap trigger off) |
+| :--- | :--- | :--- | :--- | :--- |
+| 0.001 | 0.001 | 0.000 | 0.000 | 0.000 |
+| 0.01 | 0.01 | 0.005 (×0.50) | 0.005 (×0.50) | 0.005 (×0.50) |
+| 0.1 | 0.1 | 0.098 (×0.98) | 0.098 (×0.98) | 0.107 (×1.07) |
+| 1 | 1 | 0.824 (×0.82) | 0.826 (×0.83) | 0.924 (×0.92) |
+| 10 | 10 | 8.789 (×0.88) | 8.831 (×0.88) | 10.083 (×1.01) |
+
+Values are chance hits per query (observed/expected in parentheses).
+
+**Reading**: blastcpp's E-values are now calibrated like BLAST+'s: at every threshold the two
+differ by at most 0.5% (8.83 vs 8.79 at $E \le 10$, previously 6.63 vs 4.09 in a different
+setup). Both sit slightly below the diagonal, as expected for short sequences (edge effects).
+With the gap trigger off blastcpp extends every seed with gaps, finds more chance alignments
+and lands almost exactly on the theoretical line.
+
+---
+
 ## 1. Executive Summary & Calibration Benchmark
 
 Under the null hypothesis (random i.i.d. queries vs random i.i.d. database), the Karlin-Altschul Expectation value ($E$) represents the theoretical mean number of High-Scoring Segment Pairs (HSPs) expected by chance with score $\ge S$.

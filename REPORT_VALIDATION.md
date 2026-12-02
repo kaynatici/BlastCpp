@@ -2,6 +2,32 @@
 
 This report validates the accuracy, statistical scoring concordance, coordinate conventions, and performance of `blastcpp` against the official NCBI BLAST+ suite (`blastn` v2.12.0+).
 
+
+## 0. Current Results (2026-12-03 Full Validation)
+
+> [!NOTE]
+> The per-query study below (Sections 1–3) dates from 2026-10-09 and is kept as a historical
+> record. The current, larger comparison is produced by the `validation/` suite and summarized
+> here; details are in the linked reports.
+
+**Run**: 2026-12-03, `python3 validation/run_validation.py --full` at commit `8a890fd`, seed 20261202.
+**Machine**: Intel Core i9-13980HX, WSL2 (Linux 6.6.87.2), NCBI BLAST+ 2.12.0, Python 3.12.3.
+**Parameters (both tools)**: blastn task, $k=11$, reward +2, penalty −3, gap 5/2, DUST on, one thread.
+**Raw data**: [`validation/reference/2026-12-03-full/results.json`](validation/reference/2026-12-03-full/results.json),
+interactive charts: [`report.html`](validation/reference/2026-12-03-full/report.html).
+
+| Area | blastcpp | BLAST+ blastn | Details |
+| :--- | :--- | :--- | :--- |
+| Sensitivity at 60% identity (E. coli, 50 queries) | 28% | 30% | [`REPORT_SENSITIVITY.md`](REPORT_SENSITIVITY.md) |
+| Sensitivity at 60% identity (synthetic, 50 queries) | 24% | 24% | [`REPORT_SENSITIVITY.md`](REPORT_SENSITIVITY.md) |
+| Bit-score correlation (795 shared loci) | $r = 1.0000$ | – | [`REPORT_SENSITIVITY.md`](REPORT_SENSITIVITY.md) |
+| Chance hits per query at $E \le 10$ (expected ≈ 10) | 8.83 | 8.79 | [`REPORT_CALIBRATION.md`](REPORT_CALIBRATION.md) |
+| 400 kb query vs E. coli (time · peak memory) | 5.11 s · 231 MB | 0.32 s · 70 MB | [`REPORT_PERFORMANCE.md`](REPORT_PERFORMANCE.md) |
+
+The NCBI remote-backend test was not part of this run.
+
+---
+
 ## 1. Executive Summary
 
 | Evaluation Set | Target Hits (blastcpp / blastn) | Mutual Hits | Mean Coordinate Overlap | Mean % Identity Diff | Mean Bit Score Ratio |
