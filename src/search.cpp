@@ -439,22 +439,88 @@ QueryResult search(
     // To bridge high-divergence valleys (e.g. 20% divergence indels/mutations) matching BLAST+
     // two-stage gapped extension (-xdrop_gap preliminary -> -xdrop_gap_final wide), re-extend
     // qualifying HSPs that do not span the full query in a wide window.
+    //
+    // HSPs are re-extended best first. An HSP lying inside an alignment that
+    // was already re-extended on the same subject, strand and diagonal band is
+    // skipped: its window would cover the same region and the result would be
+    // removed as an overlap. Without this, a long alignment split into many
+    // pieces by the first stage re-aligned every piece over a query-length
+    // window, which made long queries quadratic.
     bool any_reextended = false;
     const auto orig_query_rc = reverse_complement(query_record.codes);
 
-    for (auto& h : filtered_hsps) {
+    // Coordinates on the strand's own query (reverse complement for Minus),
+    // as used for the alignment.
+    struct Region {
+        size_t subj_idx;
+        Strand strand;
+        size_t qs, qe, ss, se;
+        // Re-extended alignments only: diagonal (subject - query position) of
+        // the alignment path at each query position qs..qe-1. Indels shift the
+        // diagonal along a long alignment, so coverage is tested against the
+        // path at the HSP's own position, not at the alignment start.
+        std::vector<int32_t> path_diag;
+    };
+    const auto strand_region = [q_len](const Hsp& h) {
+        Region r{h.subj_idx, h.strand, h.query_start, h.query_end, h.subj_start, h.subj_end, {}};
+        if (h.strand == Strand::Minus) {
+            r.qs = q_len - h.query_end;
+            r.qe = q_len - h.query_start;
+        }
+        return r;
+    };
+    const auto aligned_region = [](const Hsp& h) {
+        Region r{h.subj_idx, h.strand, h.query_start, h.query_end, h.subj_start, h.subj_end, {}};
+        r.path_diag.reserve(h.query_end - h.query_start);
+        int64_t q = static_cast<int64_t>(h.query_start);
+        int64_t s = static_cast<int64_t>(h.subj_start);
+        const std::string& qa = h.query_align.value_or(std::string{});
+        const std::string& sa = h.subj_align.value_or(std::string{});
+        for (size_t c = 0; c < qa.size() && c < sa.size(); ++c) {
+            if (qa[c] != '-') {
+                r.path_diag.push_back(static_cast<int32_t>(s - q));
+                ++q;
+            }
+            if (sa[c] != '-') {
+                ++s;
+            }
+        }
+        return r;
+    };
+    std::vector<Region> reextended_regions;
+
+    std::vector<size_t> order(filtered_hsps.size());
+    for (size_t i = 0; i < order.size(); ++i) order[i] = i;
+    std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) {
+        return filtered_hsps[a].score > filtered_hsps[b].score;
+    });
+
+    for (const size_t idx : order) {
+        auto& h = filtered_hsps[idx];
         throw_if_cancelled(stop);
         if (h.query_end - h.query_start < q_len) {
+            const Region region = strand_region(h);
+            const bool covered = std::any_of(reextended_regions.begin(), reextended_regions.end(),
+                [&](const Region& acc) {
+                    return acc.subj_idx == region.subj_idx && acc.strand == region.strand &&
+                           region.qs >= acc.qs && region.qe <= acc.qe &&
+                           region.ss >= acc.ss && region.se <= acc.se &&
+                           region.qs - acc.qs < acc.path_diag.size() &&
+                           std::abs((static_cast<int64_t>(region.ss) - static_cast<int64_t>(region.qs)) -
+                                    acc.path_diag[region.qs - acc.qs]) <= params.band_width;
+                });
+            if (covered) {
+                continue;
+            }
+
             std::span<const uint8_t> q_span = (h.strand == Strand::Plus)
                 ? std::span<const uint8_t>(query_record.codes)
                 : std::span<const uint8_t>(orig_query_rc);
             std::span<const uint8_t> s_span = db.sequence(h.subj_idx);
 
             Hsp seed = h;
-            if (h.strand == Strand::Minus) {
-                seed.query_start = q_len - h.query_end;
-                seed.query_end = q_len - h.query_start;
-            }
+            seed.query_start = region.qs;
+            seed.query_end = region.qe;
 
             GappedOptions wide_opts;
             wide_opts.scoring = params.scoring;
@@ -463,12 +529,14 @@ QueryResult search(
             wide_opts.max_flank = wide_opts.flank;
             wide_opts.max_expansions = 0;
             wide_opts.max_dp_cells = params.max_dp_cells;
+            wide_opts.adaptive_band = true;
 
             auto reext = align_gapped_banded(q_span, s_span, seed, wide_opts);
             if (reext.has_value() && reext->score > h.score) {
                 const auto saved_subj_idx = h.subj_idx;
                 h = std::move(*reext);
                 h.subj_idx = saved_subj_idx;
+                reextended_regions.push_back(aligned_region(h));
                 if (h.strand == Strand::Minus) {
                     const size_t rc_start = h.query_start;
                     const size_t rc_end = h.query_end;

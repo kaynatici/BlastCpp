@@ -260,7 +260,9 @@ static std::optional<Hsp> align_gapped_banded_single_window(
     const int32_t gap_extend = options.scoring.gap_extend;
     const int32_t open_cost = options.scoring.gap_open + gap_extend;
 
-    // Band cell k of row i is column j = i + d_target - W + k.
+    // Band cell k of row i is column j = i + row_diag[i] - W + k. The band
+    // centre is d_target on every row unless options.adaptive_band is set.
+    std::vector<int64_t> row_diag(static_cast<size_t>(m + 1), d_target);
     std::vector<uint8_t> trace(static_cast<size_t>((m + 1) * K), 0);
     std::vector<DpCell> prev_row(static_cast<size_t>(K));
     std::vector<DpCell> curr_row(static_cast<size_t>(K));
@@ -277,14 +279,27 @@ static std::optional<Hsp> align_gapped_banded_single_window(
     int32_t best_score = 0;
     int64_t best_i = 0;
     int64_t best_j = 0;
+    int32_t prev_row_best = 0;
+    int64_t prev_row_best_j = 0;
 
     for (int64_t i = 1; i <= m; ++i) {
         std::fill(curr_row.begin(), curr_row.end(), DpCell{});
         uint8_t* const trace_row = &trace[static_cast<size_t>(i * K)];
         const uint8_t q_c = q_sub[static_cast<size_t>(i - 1)];
 
+        int64_t diag_i = row_diag[static_cast<size_t>(i - 1)];
+        if (options.adaptive_band && prev_row_best > 0) {
+            const int64_t wanted = prev_row_best_j - (i - 1);
+            diag_i += std::clamp<int64_t>(wanted - diag_i, -1, 1);
+        }
+        row_diag[static_cast<size_t>(i)] = diag_i;
+        // Band index of column j in row i-1 is k + shift.
+        const int64_t shift = diag_i - row_diag[static_cast<size_t>(i - 1)];
+        int32_t row_best = 0;
+        int64_t row_best_j = 0;
+
         for (int32_t k = 0; k < K; ++k) {
-            const int64_t j = i + d_target - W + k;
+            const int64_t j = i + diag_i - W + k;
             if (j < 0 || j > n) {
                 continue;
             }
@@ -300,10 +315,11 @@ static std::optional<Hsp> align_gapped_banded_single_window(
 
             // E(i, j): gap in subject, from row i-1 at band index k+1.
             int32_t e_val = kNegInf;
-            if (k + 1 < K) {
-                const int64_t prev_j = (i - 1) + d_target - W + (k + 1);
+            const int64_t k_up = k + shift + 1;
+            if (k_up >= 0 && k_up < K) {
+                const int64_t prev_j = (i - 1) + row_diag[static_cast<size_t>(i - 1)] - W + k_up;
                 if (prev_j >= 0 && prev_j <= n) {
-                    const DpCell& up = prev_row[static_cast<size_t>(k + 1)];
+                    const DpCell& up = prev_row[static_cast<size_t>(k_up)];
                     const int32_t from_h = (up.H > kNegInf / 2) ? (up.H - open_cost) : kNegInf;
                     const int32_t from_e = (up.E > kNegInf / 2) ? (up.E - gap_extend) : kNegInf;
                     e_val = std::max(from_h, from_e);
@@ -317,7 +333,7 @@ static std::optional<Hsp> align_gapped_banded_single_window(
             // F(i, j): gap in query, from row i at band index k-1.
             int32_t f_val = kNegInf;
             if (k > 0) {
-                const int64_t prev_j = i + d_target - W + (k - 1);
+                const int64_t prev_j = i + diag_i - W + (k - 1);
                 if (prev_j >= 0 && prev_j <= n) {
                     const DpCell& left = curr_row[static_cast<size_t>(k - 1)];
                     const int32_t from_h = (left.H > kNegInf / 2) ? (left.H - open_cost) : kNegInf;
@@ -332,9 +348,10 @@ static std::optional<Hsp> align_gapped_banded_single_window(
 
             // H(i, j): diagonal from (i-1, j-1), same band index k.
             int32_t h_diag = kNegInf;
-            const int64_t diag_j = (i - 1) + d_target - W + k;
-            if (diag_j >= 0 && diag_j <= n) {
-                const int32_t prev_h = prev_row[static_cast<size_t>(k)].H;
+            const int64_t k_diag = k + shift;
+            const int64_t diag_j = (i - 1) + row_diag[static_cast<size_t>(i - 1)] - W + k_diag;
+            if (k_diag >= 0 && k_diag < K && diag_j >= 0 && diag_j <= n) {
+                const int32_t prev_h = prev_row[static_cast<size_t>(k_diag)].H;
                 if (prev_h >= 0) {
                     const uint8_t s_c = s_sub[static_cast<size_t>(j - 1)];
                     const int32_t sub_score = (q_c < CODE_N && s_c < CODE_N && q_c == s_c)
@@ -358,8 +375,14 @@ static std::optional<Hsp> align_gapped_banded_single_window(
                 best_i = i;
                 best_j = j;
             }
+            if (h_val > row_best) {
+                row_best = h_val;
+                row_best_j = j;
+            }
         }
 
+        prev_row_best = row_best;
+        prev_row_best_j = row_best_j;
         std::swap(prev_row, curr_row);
     }
 
@@ -378,7 +401,7 @@ static std::optional<Hsp> align_gapped_banded_single_window(
     MatrixState curr_state = MatrixState::InH;
 
     while (curr_i > 0 || curr_j > 0) {
-        const int64_t k_idx = curr_j - (curr_i + d_target - W);
+        const int64_t k_idx = curr_j - (curr_i + row_diag[static_cast<size_t>(curr_i)] - W);
         if (k_idx < 0 || k_idx >= K) {
             break;
         }
@@ -414,7 +437,9 @@ static std::optional<Hsp> align_gapped_banded_single_window(
             }
             q_aligned.push_back(decode_base(q_sub[static_cast<size_t>(curr_i - 1)]));
             s_aligned.push_back('-');
-            curr_state = (k_idx + 1 >= K || (flags & kTraceEOpen)) ? MatrixState::InH : MatrixState::InE;
+            const int64_t k_up = k_idx + (row_diag[static_cast<size_t>(curr_i)] -
+                                          row_diag[static_cast<size_t>(curr_i - 1)]) + 1;
+            curr_state = (k_up < 0 || k_up >= K || (flags & kTraceEOpen)) ? MatrixState::InH : MatrixState::InE;
             --curr_i;
             continue;
         }

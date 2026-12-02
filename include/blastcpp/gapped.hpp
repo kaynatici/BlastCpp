@@ -28,6 +28,11 @@ struct GappedOptions {
     /// Wider windows are narrowed around the seed; a seed longer than the budget
     /// allows is reported as its gapless alignment. 0 = unlimited.
     size_t max_dp_cells{64'000'000};
+    /// Let the band follow the alignment: each row's band centre moves by at
+    /// most one diagonal toward the best cell of the previous row. Long
+    /// alignments whose indels shift the diagonal by more than band_width then
+    /// stay inside the band. Off: fixed band around the seed diagonal.
+    bool adaptive_band{false};
 };
 
 /**

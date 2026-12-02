@@ -134,6 +134,7 @@ if(BUILD_TESTING)
         tests/test_output_correctness.cpp
         tests/test_server_hardening.cpp
         tests/test_memory_bounds.cpp
+        tests/test_adaptive_band.cpp
         tests/test_core_leftovers.cpp
         tests/test_server_leftovers.cpp
         tests/test_ncbi_json2_zip.cpp
