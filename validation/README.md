@@ -79,6 +79,10 @@ kelime boyutu 11, DUST açık.
 - `validation/results/<tarih>/report.html`: tarayıcıda açılan rapor
 - `validation/results/<tarih>/results.json`: aynı verilerin ham hali
 
+Her test ayrı bir alt süreçte çalışır ve her test bittikten sonra bu iki dosya yeniden
+yazılır. Bir test Python'u çökertse bile (örneğin segmentation fault) yalnızca o bölüm
+raporda hata olarak görünür, diğer testler devam eder ve bitmiş sonuçlar kaybolmaz.
+
 Rapor tasarımını değiştirdikten sonra testleri yeniden çalıştırmadan raporu yeniden
 üretmek için:
 

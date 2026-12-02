@@ -14,6 +14,7 @@ PATH and a built blastcpp (build/blastcpp, build/blastcpp_server).
 import argparse
 import datetime
 import json
+import multiprocessing
 import os
 import platform
 import shutil
@@ -52,10 +53,11 @@ class Context:
         self.repo_root = repo_root
         self.build_dir = os.path.abspath(args.build_dir)
         self.ncbi_email = args.ncbi_email
-        self.started = time.time()
+        # Monotonic clock: WSL can step the wall clock backwards mid-run.
+        self.started = time.monotonic()
 
     def log(self, msg: str) -> None:
-        print(f"[{time.time() - self.started:7.1f} s] {msg}", flush=True)
+        print(f"[{time.monotonic() - self.started:7.1f} s] {msg}", flush=True)
 
 
 def _cmd_output(cmd, cwd=None) -> str:
@@ -91,6 +93,65 @@ def _environment(repo_root: str, args) -> dict:
     }
 
 
+def _error_section(name: str, message: str) -> dict:
+    return {"id": name, "title": TITLES[name], "intro": "Bu test bir hatayla durdu.",
+            "error": message, "tiles": [], "charts": [], "tables": []}
+
+
+def _suite_child(name: str, ctx: Context, conn) -> None:
+    """Runs one suite in a forked child and sends its section back."""
+    try:
+        section = SUITES[name].run(ctx)
+    except Exception as exc:  # reported to the parent as an error section
+        traceback.print_exc()
+        section = _error_section(name, f"{type(exc).__name__}: {exc}")
+    conn.send(section)
+    conn.close()
+
+
+def _run_suite_isolated(name: str, ctx: Context) -> dict:
+    """Runs a suite in its own process so that a crash of the Python
+    interpreter itself (e.g. a segmentation fault) loses only that suite."""
+    if "fork" not in multiprocessing.get_all_start_methods():
+        try:
+            return SUITES[name].run(ctx)
+        except Exception as exc:
+            traceback.print_exc()
+            return _error_section(name, f"{type(exc).__name__}: {exc}")
+    mp = multiprocessing.get_context("fork")
+    parent_conn, child_conn = mp.Pipe(duplex=False)
+    proc = mp.Process(target=_suite_child, args=(name, ctx, child_conn))
+    proc.start()
+    child_conn.close()
+    section = None
+    try:
+        section = parent_conn.recv()
+    except EOFError:
+        pass  # the child died before sending anything
+    proc.join()
+    if section is not None:
+        return section
+    code = proc.exitcode
+    if code is not None and code < 0:
+        reason = f"Python süreci {-code} numaralı sinyalle çöktü"
+        if -code == 11:
+            reason += " (segmentation fault)"
+    else:
+        reason = f"Python süreci beklenmedik biçimde sonlandı (çıkış kodu {code})"
+    print(reason, file=sys.stderr, flush=True)
+    return _error_section(name, reason + ". Diğer testler etkilenmedi; bu test tekrar çalıştırılabilir.")
+
+
+def _write_outputs(out_dir: str, results: dict) -> None:
+    """Writes results.json and report.html atomically (temp file + rename)."""
+    for fname, text in (("results.json", json.dumps(results, ensure_ascii=False, indent=1)),
+                        ("report.html", render.render_report(results))):
+        path = os.path.join(out_dir, fname)
+        with open(path + ".tmp", "w", encoding="utf-8") as fh:
+            fh.write(text)
+        os.replace(path + ".tmp", path)
+
+
 def main() -> int:
     repo_root = os.path.dirname(HERE)
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -118,36 +179,29 @@ def main() -> int:
     workdir = tempfile.mkdtemp(prefix="blastcpp-validation-")
     ctx = Context(args, repo_root, workdir, tools)
 
-    sections = []
+    results = {
+        "generated": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "mode": "tam profil" if args.full else "hızlı profil",
+        "environment": _environment(repo_root, args),
+        "sections": [],
+    }
+    sections = results["sections"]
     try:
         for name in selected:
             ctx.log(f"{TITLES[name]} başlıyor")
-            t0 = time.time()
-            try:
-                section = SUITES[name].run(ctx)
-            except Exception as exc:  # one failing suite must not lose the others
-                traceback.print_exc()
-                section = {"id": name, "title": TITLES[name], "intro": "Bu test bir hatayla durdu.",
-                           "error": f"{type(exc).__name__}: {exc}", "tiles": [], "charts": [], "tables": []}
-            section["duration_seconds"] = round(time.time() - t0, 1)
+            t0 = time.monotonic()
+            section = _run_suite_isolated(name, ctx)
+            section["duration_seconds"] = round(time.monotonic() - t0, 1)
             sections.append(section)
-            ctx.log(f"{TITLES[name]} bitti ({section['duration_seconds']} s)")
+            # Save after every suite so that nothing finished is ever lost.
+            results["generated"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+            _write_outputs(out_dir, results)
+            ctx.log(f"{TITLES[name]} bitti ({section['duration_seconds']} s), sonuçlar kaydedildi")
     finally:
         if args.keep_workdir:
             print(f"Geçici dosyalar: {workdir}")
         else:
             shutil.rmtree(workdir, ignore_errors=True)
-
-    results = {
-        "generated": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
-        "mode": "tam profil" if args.full else "hızlı profil",
-        "environment": _environment(repo_root, args),
-        "sections": sections,
-    }
-    with open(os.path.join(out_dir, "results.json"), "w", encoding="utf-8") as fh:
-        json.dump(results, fh, ensure_ascii=False, indent=1)
-    with open(os.path.join(out_dir, "report.html"), "w", encoding="utf-8") as fh:
-        fh.write(render.render_report(results))
 
     print()
     print(f"Rapor : {os.path.join(out_dir, 'report.html')}")
