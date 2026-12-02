@@ -435,7 +435,10 @@ TEST_CASE("BlastPlusBackend & LocalEngineBackend: Real alignment schema parity",
     }
     LocalEngineBackend local_backend(db_reg, 2);
 
-    const std::string query_fasta = ">test_q Lambda phage fragment\nGGGCGGCGACCTCGCGGGTTTTCGCTATTTATGAAAATTTTCCGGTTTAAGGCGTTTCCGTTCTTCTTCGTCATAACTTAATGTTTTTATTTAAAATACCCTCTGAAAAGAAAGGAAACGACAGGTGCTGAAAGCGAGCTTTTTGGCCTCTGTCGTTTCCTTTCTCTGTTTTTGTCCGTGGAATGAACAATGGAAGTCAACAAAAAGCAGCTGGCTGACATTTTCGGTGCGAGTATCCGTACCATTCAGAACTGG";
+    // A 250 bp fragment of the lambda_phage test database itself (positions
+    // 20001-20250 of NC_001416.1). The database is a synthetic sequence, so a
+    // fragment of the real lambda genome only produced chance hits here.
+    const std::string query_fasta = ">test_q lambda_phage 20001-20250\nTCCCCAGATGAAACTCAAATAATTTGCGTAATATCCTCGAAACGATAAACTGGATCGCTAGTCTTTTATCTTGTCAATATCAATACCTTAAGGTCATGGTCGAGAGTCGATACCATGCACCCCATGCTGCGGAGGGCAGTTTAAAGATTGATTTTTAACGAATCAAAACATTTCTATACCGTACGGGGAATAATCACAGCGGGATTTATATTCTGGTAACACCCATCGTGGTCTAACAACACTTCCGGTC";
     auto queries = read_fasta(query_fasta);
 
     SearchParams params;
@@ -481,8 +484,10 @@ TEST_CASE("BlastPlusBackend & LocalEngineBackend: Real alignment schema parity",
     REQUIRE(!bp_top.hsps.empty());
 
     CHECK(local_top.hsps[0].identities == bp_top.hsps[0].identities);
+    CHECK(local_top.hsps[0].identities == 250);
     CHECK(local_top.hsps[0].query_start == bp_top.hsps[0].query_start);
     CHECK(local_top.hsps[0].query_end == bp_top.hsps[0].query_end);
+    CHECK(local_top.hsps[0].subj_start == bp_top.hsps[0].subj_start);
 
     // Formatted JSON and TSV schemas
     std::string local_json = format_json(local_res);

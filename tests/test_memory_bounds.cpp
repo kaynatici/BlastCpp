@@ -298,28 +298,56 @@ TEST_CASE("search: the gap trigger drops weak seeds and keeps real hits", "[sear
     CHECK(kept_hsps.front().query_start == all_hsps.front().query_start);
     CHECK(kept_hsps.front().subj_start == all_hsps.front().subj_start);
 
-    // Short chance matches (11-13 bp, ungapped score below 27 bits) are no
-    // longer extended. The trigger applies to the ungapped score (raw 28 with
-    // the ungapped +2/-3 parameters); gapped extension never lowers it.
-    CHECK(kept_hsps.size() < all_hsps.size());
+    // Short chance matches (11-13 bp, ungapped score below 27 bits, i.e. raw
+    // 28 with the ungapped +2/-3 parameters) are not gapped-extended. As in
+    // BLAST+, they are still reported, as ungapped alignments.
+    size_t below = 0;
     for (const auto& h : kept_hsps) {
-        CHECK(h.score >= 28);
+        if (h.score < 28) {
+            ++below;
+            CHECK(h.gaps == 0);
+        }
     }
+    CHECK(below > 0);
 }
 
 namespace {
 
-// Query and subject sharing exactly one planted word of length `len`, with the
-// five bases on each side forced to mismatch so the ungapped score is 2 * len.
+// Query = random | W (exact word of length `len`) | T (30 bp tail) | random.
+// Subject = random | W | one inserted base | T' | random, where T' is T with
+// mismatches at positions 9 and 19, so T contains no exact 11-mer and cannot
+// seed on its own. The five bases around the planted region are forced to
+// mismatch. The only seed is W (ungapped score 2 * len); the tail is reached
+// only by gapped extension from W across the insertion.
 std::vector<Hsp> planted_word_hsps(size_t len) {
+    const auto other = [](char c) { return c == 'A' ? 'C' : 'A'; };
+    const auto differs_from = [](char a, char b, char c = 'N') {
+        for (char x : {'A', 'C', 'G', 'T'}) {
+            if (x != a && x != b && x != c) return x;
+        }
+        return 'N';
+    };
     std::string query = random_dna(300, 81);
     std::string subject = random_dna(5'000, 82);
-    const size_t qpos = 120, spos = 2'500;
-    subject.replace(spos, len, query.substr(qpos, len));
-    const auto other = [](char c) { return c == 'A' ? 'C' : 'A'; };
+    const size_t qpos = 120, spos = 2'500, tail = 30;
+    // Tail without two equal neighbours: shifted by the insertion, it
+    // mismatches everywhere on the word's diagonal (and vice versa), so
+    // neither diagonal extends ungapped past the insertion.
+    std::mt19937 rng(83);
+    for (size_t i = qpos + len; i < qpos + len + tail; ++i) {
+        do {
+            query[i] = "ACGT"[rng() % 4];
+        } while (query[i] == query[i - 1]);
+    }
+    const std::string word = query.substr(qpos, len);
+    std::string tail_s = query.substr(qpos + len, tail);
+    tail_s[9] = differs_from(tail_s[8], tail_s[9], tail_s[10]);
+    tail_s[19] = differs_from(tail_s[18], tail_s[19], tail_s[20]);
+    const char inserted = differs_from(query[qpos + len - 1], query[qpos + len]);
+    subject.replace(spos, len + 1 + tail, word + std::string(1, inserted) + tail_s);
     for (size_t i = 1; i <= 5; ++i) {
         subject[spos - i] = other(query[qpos - i]);
-        subject[spos + len - 1 + i] = other(query[qpos + len - 1 + i]);
+        subject[spos + len + tail + i] = other(query[qpos + len + tail - 1 + i]);
     }
     const DatabaseIndex db = DatabaseIndex::build_from_records({SeqRecord{"subj", "", encode(subject)}}, 11);
     SearchParams params; // default gap trigger: 27 bits
@@ -328,7 +356,7 @@ std::vector<Hsp> planted_word_hsps(size_t len) {
     std::vector<Hsp> planted;
     for (const auto& hit : result.hits) {
         for (const auto& h : hit.hsps) {
-            if (h.query_start <= qpos && h.query_end >= qpos + len && h.subj_start <= spos) {
+            if (h.query_start <= qpos && h.query_end >= qpos + len && h.subj_start <= spos && h.subj_end > spos) {
                 planted.push_back(h);
             }
         }
@@ -341,15 +369,27 @@ std::vector<Hsp> planted_word_hsps(size_t len) {
 TEST_CASE("search: 27-bit gap trigger matches BLAST+ (ungapped raw score 28)", "[search][gaptrigger]") {
     // NCBI BLAST+ converts the 27-bit trigger with the ungapped +2/-3
     // parameters lambda 0.634, K 0.408, giving a raw cutoff of 28. With the
-    // old lambda 0.55, K 0.21 the cutoff was 31, so an exact 14 bp match
-    // (score 28) was dropped and blastcpp reported far fewer weak hits than
-    // BLAST+ (0.6 vs 4.6 chance hits per query at E <= 10).
+    // old lambda 0.55, K 0.21 the cutoff was 31, so a seed scoring 28 was not
+    // gapped-extended.
     const auto fourteen = planted_word_hsps(14);
     REQUIRE(fourteen.size() == 1);
-    CHECK(fourteen.front().score == 28);
+    CHECK(fourteen.front().score > 28);        // extended across the insertion
+    CHECK(fourteen.front().gap_opens == 1);
+    CHECK(fourteen.front().query_end > 120 + 14 + 20);
+}
 
-    // A 13 bp match (score 26) stays below the trigger, as in BLAST+.
-    CHECK(planted_word_hsps(13).empty());
+TEST_CASE("search: HSPs below the gap trigger are reported ungapped, as in BLAST+", "[search][gaptrigger]") {
+    // A 13 bp seed (score 26) is below the trigger: it is not gapped-extended
+    // but, like in BLAST+, it is still reported as an ungapped alignment.
+    // It used to be discarded.
+    const auto thirteen = planted_word_hsps(13);
+    REQUIRE(thirteen.size() == 1);
+    CHECK(thirteen.front().score == 26);
+    CHECK(thirteen.front().gaps == 0);
+    CHECK(thirteen.front().query_start == 120);
+    CHECK(thirteen.front().query_end == 133);
+    REQUIRE(thirteen.front().query_align.has_value());
+    CHECK(thirteen.front().query_align == thirteen.front().subj_align);  // exact, gapless
 }
 
 TEST_CASE("SearchParams: gap trigger validation", "[search][gaptrigger]") {
