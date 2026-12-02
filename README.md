@@ -3,7 +3,7 @@
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg)](https://en.cppreference.com/w/cpp/20)
 [![CMake](https://img.shields.io/badge/CMake-3.20%2B-brightgreen.svg)](https://cmake.org/)
 [![Docker](https://img.shields.io/badge/Docker-Ready-blue.svg)](https://www.docker.com/)
-[![Tests](https://img.shields.io/badge/Tests-94%2F94%20Passed-success.svg)](#testing--continuous-integration)
+[![Tests](https://img.shields.io/badge/Tests-131%2F131%20Passed-success.svg)](#testing--continuous-integration)
 [![Sanitizers](https://img.shields.io/badge/Sanitizers-ASan%20%7C%20UBSan%20%7C%20TSan%20Clean-success.svg)](#testing--continuous-integration)
 [![Version](https://img.shields.io/badge/Release-v1.0-brightgreen.svg)](#license)
 
@@ -24,12 +24,13 @@ In addition to the core search library and CLI tools, `blastcpp` provides a mult
 6. [HTTP API & Web Server](#http-api--web-server)
 7. [Web Frontend UI](#web-frontend-ui)
 8. [Configuration (`config.json`)](#configuration-configjson)
-9. [Security Hardening](#security-hardening)
-10. [Docker Deployment](#docker-deployment)
-11. [Testing & Continuous Integration](#testing--continuous-integration)
-12. [Known Limitations & Differences from NCBI BLAST+](#known-limitations--differences-from-ncbi-blast)
-13. [Project Directory Layout](#project-directory-layout)
-14. [License](#license)
+9. [Robustness & Resource Limits](#robustness--resource-limits)
+10. [Security Hardening](#security-hardening)
+11. [Docker Deployment](#docker-deployment)
+12. [Testing & Continuous Integration](#testing--continuous-integration)
+13. [Known Limitations & Differences from NCBI BLAST+](#known-limitations--differences-from-ncbi-blast)
+14. [Project Directory Layout](#project-directory-layout)
+15. [License](#license)
 
 ---
 
@@ -67,6 +68,8 @@ In addition to the core search library and CLI tools, `blastcpp` provides a mult
   [ Diagonal Grouping ] ----> (Flat vector sort by (subj_idx, diagonal, q_pos))
          |
   [ Ungapped X-Drop ] ------> (Bidirectional extension with score cutoff)
+         |
+  [ Gap Trigger ] ----------> (Only ungapped HSPs >= 27 bits are gapped-extended)
          |
   [ Candidate Filtering ] --> (Deduplication, containment pruning, score threshold)
          |
@@ -188,6 +191,7 @@ Creates a CSR k-mer indexed binary database (`.bidx`) or multi-volume database (
 | `--band-width <int>` | Gapped alignment band half-width ($W$) | `32` |
 | `--max-target-seqs <N>` | Maximum number of subject sequences to keep | `100` |
 | `--threads <N>` | Number of worker threads for parallel volume search | Hardware concurrency |
+| `--gap-trigger <bits>` | Minimum ungapped bit score for an HSP to be gapped-extended (`0` disables) | `27` |
 
 ---
 
@@ -203,9 +207,9 @@ Creates a CSR k-mer indexed binary database (`.bidx`) or multi-volume database (
 ### REST Endpoints
 - `GET /api/backends`: Enumerates registered backends (`local_engine`, `blastplus`, `ncbi_remote`), availability, and loaded databases.
 - `GET /api/databases`: Lists loaded databases for the specified backend (default: `local_engine`). Includes disk size and volume counts.
-- `POST /api/blast`: Submits an alignment job. JSON body: `{"query": "...", "db": "...", "backend": "local_engine", ...}`. Returns `{"job_id": "<uuid>"}`.
+- `POST /api/blast`: Submits an alignment job. JSON body: `{"query": "...", "db": "...", "backend": "local_engine", ...}`. Returns `{"job_id": "<uuid>"}`. The optional `"gap_trigger"` field (bits, `0`–`1000`) sets the gap trigger for `local_engine`. Request bodies are limited to 5 MB (HTTP 413).
 - `GET /api/jobs/{id}`: Polls execution status (`queued`, `running`, `done`, `error`), percentage progress, stage description, and RTOE wait estimates.
-- `POST /api/jobs/{id}/cancel`: Immediately cancels an in-flight search across any backend.
+- `POST /api/jobs/{id}/cancel`: Cancels a queued or running job on any backend (see [Cancellation](#cancellation)). Cancelling a finished job leaves it unchanged.
 - `GET /api/jobs/{id}/result?format=json|tsv|txt`: Retrieves completed search results in JSON, TSV, or pairwise text format.
 - Static Web Assets: Serves `index.html`, `results.html`, `style.css`, and `app.js` at root `/`.
 
@@ -284,6 +288,47 @@ The web interface is pure HTML5/CSS3/Vanilla JavaScript with **zero external CDN
 | `ncbi.max_daily_requests` | integer | Maximum permitted NCBI requests within a 24-hour window | `100` |
 | `ncbi.counter_file` | string | File path for persisting daily request quota usage | `"data/ncbi_counter.json"` |
 | `ncbi.jobs_file` | string | File path for persisting active RID status across restarts | `"data/ncbi_jobs.json"` |
+| `server.trusted_proxies` | array | Reverse-proxy addresses whose `X-Forwarded-For` header is used to identify clients for rate limiting. When empty, the header is ignored. | `[]` |
+
+When the server runs behind a reverse proxy (e.g. nginx), add the proxy's address so that clients are rate-limited individually:
+
+```json
+{
+  "server": {
+    "trusted_proxies": ["127.0.0.1"]
+  }
+}
+```
+
+---
+
+## Robustness & Resource Limits
+
+### Index File Validation
+Every `.bidx` loader (memory-mapped and stream) checks each header field and section against the file size before using it, and verifies the index structure: sequence start/length pairs lie inside the sequence data, the k-mer bucket count matches the word size, the CSR offset table starts at 0, never decreases and ends at the position count, and every k-mer position lies inside the sequence data. A corrupted or truncated file is rejected with `Corrupted database index file: ...` instead of crashing or returning wrong hits. `Database::load` and `WordIndex::load` leave the object unchanged when a load fails.
+
+### Error Handling in Parallel Searches
+An error raised while searching queries or volumes in parallel (for example a query longer than `max_query_length`) is passed back to the caller after all worker threads have stopped, instead of terminating the process. The CLI reports it and exits with status 1; the server marks only the affected job as failed.
+
+### Cancellation
+`POST /api/jobs/{id}/cancel` marks a queued or running job as `error` with stage `İptal edildi`, and the job keeps that state:
+- `local_engine`: the running search observes a `std::stop_token` and stops early; its result is never published afterwards.
+- `blastplus`: the running `blastn` process is killed together with its process group.
+- `ncbi_remote`: no further requests are made for the job, and a response that arrives after the cancel is ignored.
+
+### Memory Bounds
+| Limit (`SearchParams`) | Purpose | Default |
+| :--- | :--- | :--- |
+| `max_dp_cells` | Band cells per gapped alignment window (one traceback byte each). Wider windows are narrowed around the seed; a seed longer than the budget is reported as its gapless alignment. `0` = unlimited. | `64,000,000` |
+| `max_seed_hits` | Seed hits held in memory at once (16 bytes each). Larger hit sets are processed in batches of whole subjects with identical results. If a single subject exceeds the limit, the search fails with an error suggesting DUST masking or `makedb --max-occ`. `0` = unlimited. | `16,000,000` |
+
+### Gap Trigger
+As in NCBI BLAST+ blastn, only ungapped HSPs scoring at least 27 bits are passed to gapped extension. The bit score is converted to a raw score with the ungapped Karlin-Altschul parameters (`(bits · ln 2 + ln K) / λ`). The threshold is set with `--gap-trigger` (CLI), `"gap_trigger"` (REST API) or `SearchParams::gap_trigger_bits`; `0` disables it. Disabling it reproduces the previous results exactly; enabling it removes weak chance matches (11–15 bp) that would otherwise each be gapped-extended.
+
+### Output Details
+- Minus-strand alignments from `local_engine` use the same orientation as NCBI BLAST+: the query row reads along the plus-strand query and the subject row is the reverse complement of the subject, matching the coordinates shown in pairwise output.
+- E-value thresholds are passed to `blastn` (`-evalue`) and NCBI (`EXPECT`) in full precision (e.g. `1e-10`) rather than rounded to six decimals.
+- Results fetched from multi-volume databases report the total sequence count and length of all volumes.
 
 ---
 
@@ -299,11 +344,13 @@ The web interface is pure HTML5/CSS3/Vanilla JavaScript with **zero external CDN
 - **Path-Free Turkish Error Sanitization**:
   All 13 system and backend error modes return fixed, clear Turkish messages. User-provided values (`db_name`, `backend_name`, `job_id`), stack traces, and internal server paths (`/root/`, `/home/`, `/tmp/`) are strictly prevented from reflecting in responses.
 - **Sliding-Window IP Rate Limiting**:
-  Protects API endpoints against denial-of-service, returning HTTP 429 with `Retry-After` headers.
+  Protects API endpoints against denial-of-service, returning HTTP 429 with `Retry-After` headers. Clients are identified by their connection address; `X-Forwarded-For` is only honoured from addresses listed in `server.trusted_proxies`, and then the right-most untrusted entry is used, so a client cannot choose its own identity. Clients whose request window has expired are dropped from memory.
+- **Bounded Request Bodies**:
+  Request bodies are limited to 5 MB. Requests with a larger `Content-Length` are rejected without buffering the body, and chunked bodies are read incrementally and cut off at the limit.
 - **Path Traversal Protection**:
   Strict regex validation (`^[A-Za-z0-9_.-]+$`) and `..` rejection on all database names and job identifiers.
 - **Safe Subprocess Invocation**:
-  Executes `blastn` via direct `execvp` vectors without invoking shell interpreters, eliminating command injection vulnerabilities.
+  Starts `blastn` with `posix_spawnp` and a prepared argument vector, without invoking a shell, which eliminates command injection. No code runs in the child between fork and exec, output pipes are close-on-exec, the process group is set at spawn time, and (with glibc 2.34+) all descriptors above stderr are closed in the child so `blastn` does not inherit the server's sockets.
 
 ---
 
@@ -341,7 +388,7 @@ docker compose down
 
 ## Testing & Continuous Integration
 
-`blastcpp` includes an exhaustive Catch2 test suite (94 test cases, 25,554 assertions) verified across three compilation profiles:
+`blastcpp` includes an exhaustive Catch2 test suite (131 test cases, 26,693 assertions) verified across three compilation profiles. One test runs a real `blastn` search and is skipped when NCBI BLAST+ and its test database are not installed:
 
 ```bash
 # Run test suite via CTest
@@ -357,9 +404,9 @@ python3 scripts/verify_sanitizer_matrix.py
 ### Verification Matrix Summary
 | Build Profile | Compiler Flags | Test Cases | Total Assertions | Sanitizer Status |
 | :--- | :--- | :--- | :--- | :--- |
-| **Normal (Release)** | `-O3 -DNDEBUG` | 94 / 94 Passed | 25,554 | Clean |
-| **ASan + UBSan** | `-fsanitize=address,undefined -g` | 94 / 94 Passed | 25,554 | 0 errors / 0 UB |
-| **ThreadSanitizer** | `-fsanitize=thread -g` (`setarch x86_64 -R`) | 94 / 94 Passed | 25,554 | 0 data races |
+| **Normal (Release)** | `-O3 -DNDEBUG` | 131 / 131 Passed | 26,693 | Clean |
+| **ASan + UBSan** | `-fsanitize=address,undefined -g` | 131 / 131 Passed | 26,693 | 0 errors / 0 UB |
+| **ThreadSanitizer** | `-fsanitize=thread -g` (`setarch x86_64 -R`) | 131 / 131 Passed | 26,693 | 0 data races |
 
 ---
 
@@ -412,7 +459,7 @@ blastcpp/
 │   ├── smoke_test_web.sh         # End-to-end web server smoke test
 │   ├── verify_sanitizer_matrix.py# 3-run Normal/ASan/TSan assertion verifier
 │   └── ...
-└── tests/                        # Catch2 unit and integration test suite (94 tests)
+└── tests/                        # Catch2 unit and integration test suite (131 tests)
 ```
 
 ---
