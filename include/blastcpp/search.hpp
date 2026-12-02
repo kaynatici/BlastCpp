@@ -154,6 +154,7 @@ using ProgressCallback = std::function<void(double fraction, std::string_view st
  * @param query_record Query sequence record.
  * @param params Search configuration parameters.
  * @param progress_cb Optional progress callback function.
+ * @param stop Optional stop token; when a stop is requested the search throws SearchCancelled.
  * @return Populated QueryResult.
  */
 [[nodiscard]] QueryResult search(
@@ -161,7 +162,8 @@ using ProgressCallback = std::function<void(double fraction, std::string_view st
     const WordIndex& index,
     const SeqRecord& query_record,
     const SearchParams& params = {},
-    ProgressCallback progress_cb = nullptr
+    ProgressCallback progress_cb = nullptr,
+    std::stop_token stop = {}
 );
 
 /**
@@ -172,6 +174,7 @@ using ProgressCallback = std::function<void(double fraction, std::string_view st
  * @param query_records Vector of query records.
  * @param params Search configuration parameters.
  * @param progress_cb Optional progress callback function.
+ * @param stop Optional stop token; when a stop is requested the search throws SearchCancelled.
  * @return Vector of QueryResults (one per query).
  */
 [[nodiscard]] std::vector<QueryResult> search_all(
@@ -179,21 +182,24 @@ using ProgressCallback = std::function<void(double fraction, std::string_view st
     const WordIndex& index,
     const std::vector<SeqRecord>& query_records,
     const SearchParams& params = {},
-    ProgressCallback progress_cb = nullptr
+    ProgressCallback progress_cb = nullptr,
+    std::stop_token stop = {}
 );
 
 [[nodiscard]] QueryResult search(
     const DatabaseIndex& db_index,
     const SeqRecord& query_record,
     const SearchParams& params = {},
-    ProgressCallback progress_cb = nullptr
+    ProgressCallback progress_cb = nullptr,
+    std::stop_token stop = {}
 );
 
 [[nodiscard]] std::vector<QueryResult> search_all(
     const DatabaseIndex& db_index,
     const std::vector<SeqRecord>& query_records,
     const SearchParams& params = {},
-    ProgressCallback progress_cb = nullptr
+    ProgressCallback progress_cb = nullptr,
+    std::stop_token stop = {}
 );
 
 } // namespace blastcpp

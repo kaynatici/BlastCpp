@@ -201,7 +201,16 @@ ThreadPool::ThreadPool(size_t num_threads) {
                     this->tasks_.pop();
                 }
                 if (task) {
-                    task();
+                    // An exception escaping a std::thread terminates the whole
+                    // process; contain it so one failing task cannot take the
+                    // server down.
+                    try {
+                        task();
+                    } catch (const std::exception& e) {
+                        std::cerr << "ThreadPool: task failed: " << e.what() << '\n';
+                    } catch (...) {
+                        std::cerr << "ThreadPool: task failed with unknown exception\n";
+                    }
                 }
             }
         });
@@ -224,7 +233,13 @@ void ThreadPool::enqueue(std::function<void()> task) {
 }
 
 void ThreadPool::stop() {
-    stopping_.store(true);
+    {
+        // Set the flag under queue_mutex_: a worker that has just evaluated
+        // the wait predicate but not yet blocked would otherwise miss the
+        // notification and sleep forever, hanging the join below.
+        std::lock_guard<std::mutex> lock(queue_mutex_);
+        stopping_.store(true);
+    }
     cv_.notify_all();
     for (auto& worker : workers_) {
         if (worker.joinable()) {
@@ -267,10 +282,17 @@ std::string JobManager::submit_job(
     }
 
     pool_.enqueue([job]() {
+        // cancel() requests the stop while holding job_mutex, and every state
+        // change below re-checks it under job_mutex, so a cancelled job is
+        // never moved back to Running, Done or a different error.
+        const std::stop_token stop = job->stop_source.get_token();
         try {
-            job->status.store(JobStatus::Running);
             {
                 std::lock_guard<std::mutex> lk(job->job_mutex);
+                if (stop.stop_requested()) {
+                    return; // cancelled while still queued
+                }
+                job->status.store(JobStatus::Running);
                 job->stage = "seeding";
             }
 
@@ -278,8 +300,11 @@ std::string JobManager::submit_job(
                 int p = static_cast<int>(std::round(fraction * 100.0));
                 if (p > 100) p = 100;
                 if (p < 0) p = 0;
-                job->progress.store(p);
                 std::lock_guard<std::mutex> lk(job->job_mutex);
+                if (job->stop_source.stop_requested()) {
+                    return; // keep the cancelled stage visible
+                }
+                job->progress.store(p);
                 job->stage = std::string(stage);
             };
 
@@ -288,21 +313,30 @@ std::string JobManager::submit_job(
                 *job->db_idx,
                 job->query_records,
                 job->params,
-                progress_cb
+                progress_cb,
+                stop
             );
             const auto t1 = std::chrono::steady_clock::now();
             const double search_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
 
             {
                 std::lock_guard<std::mutex> lk(job->job_mutex);
+                if (stop.stop_requested()) {
+                    return;
+                }
                 job->results = std::move(results);
                 job->search_time_ms = search_ms;
                 job->progress.store(100);
                 job->stage = "complete";
                 job->status.store(JobStatus::Done);
             }
+        } catch (const SearchCancelled&) {
+            // cancel() already recorded the cancelled state.
         } catch (const std::exception& e) {
             std::lock_guard<std::mutex> lk(job->job_mutex);
+            if (stop.stop_requested()) {
+                return;
+            }
             job->error_message = e.what();
             job->stage = "error";
             job->status.store(JobStatus::Error);

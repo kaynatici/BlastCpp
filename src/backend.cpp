@@ -76,15 +76,20 @@ struct SubprocessResult {
     std::string stdout_str{};
     std::string stderr_str{};
     bool timed_out{false};
+    bool cancelled{false};
 
     SubprocessResult() = default;
     SubprocessResult(int ec, std::string out, std::string err, bool to = false)
         : exit_code(ec), stdout_str(std::move(out)), stderr_str(std::move(err)), timed_out(to) {}
 };
 
+// Runs args[0] with the given arguments and collects stdout/stderr. The child
+// runs in its own process group, which is killed on timeout or as soon as
+// *cancel_flag becomes true.
 SubprocessResult run_subprocess(
     const std::vector<std::string>& args,
-    int timeout_seconds = 600
+    int timeout_seconds = 600,
+    const std::atomic<bool>* cancel_flag = nullptr
 ) {
     if (args.empty()) {
         return SubprocessResult{-1, "", "Boş komut parametresi", false};
@@ -142,6 +147,7 @@ SubprocessResult run_subprocess(
     std::string out_buf;
     std::string err_buf;
     bool timed_out = false;
+    bool cancelled = false;
 
     auto start_time = std::chrono::steady_clock::now();
     const auto max_duration = std::chrono::seconds(timeout_seconds > 0 ? timeout_seconds : 600);
@@ -161,6 +167,11 @@ SubprocessResult run_subprocess(
         auto now = std::chrono::steady_clock::now();
         if (now - start_time > max_duration) {
             timed_out = true;
+            kill(-pid, SIGKILL);
+            break;
+        }
+        if (cancel_flag != nullptr && cancel_flag->load()) {
+            cancelled = true;
             kill(-pid, SIGKILL);
             break;
         }
@@ -235,12 +246,14 @@ SubprocessResult run_subprocess(
     int status = 0;
     waitpid(pid, &status, 0);
 
-    return SubprocessResult(
-        timed_out ? -1 : (WIFEXITED(status) ? WEXITSTATUS(status) : -1),
+    SubprocessResult result(
+        (timed_out || cancelled) ? -1 : (WIFEXITED(status) ? WEXITSTATUS(status) : -1),
         std::move(out_buf),
         std::move(err_buf),
         timed_out
     );
+    result.cancelled = cancelled;
+    return result;
 #else
     // Windows implementation
     std::string cmdline;
@@ -704,6 +717,10 @@ void LocalEngineBackend::cancel(const JobHandle& handle) {
     if (job) {
         std::lock_guard<std::mutex> lk(job->job_mutex);
         if (job->status.load() == JobStatus::Queued || job->status.load() == JobStatus::Running) {
+            // Requested under job_mutex; the worker re-checks it under the
+            // same mutex before publishing any state, and the running search
+            // observes it and stops early.
+            job->stop_source.request_stop();
             job->status.store(JobStatus::Error);
             job->stage = "İptal edildi";
             job->error_message = "İş kullanıcı tarafından iptal edildi";
@@ -907,18 +924,13 @@ void BlastPlusBackend::process_job(std::shared_ptr<BlastPlusJob> job) {
         ~SemaphoreGuard() { sem.release(); }
     } sem_guard{*semaphore_};
 
-    if (job->cancelled.load()) {
-        std::lock_guard<std::mutex> lk(job->job_mutex);
-        job->status.store(JobStatus::Error);
-        job->stage = "error";
-        job->error_message = "İş iptal edildi";
-        return;
-    }
-
-    job->status.store(JobStatus::Running);
-    job->progress.store(10);
     {
         std::lock_guard<std::mutex> lk(job->job_mutex);
+        if (job->cancelled.load()) {
+            return; // cancelled while waiting for a free blastn slot
+        }
+        job->status.store(JobStatus::Running);
+        job->progress.store(10);
         job->stage = "preparing_query";
     }
 
@@ -934,6 +946,9 @@ void BlastPlusBackend::process_job(std::shared_ptr<BlastPlusJob> job) {
 #endif
     } catch (const std::exception& e) {
         std::lock_guard<std::mutex> lk(job->job_mutex);
+        if (job->cancelled.load()) {
+            return; // cancel() already recorded the cancelled state
+        }
         job->status.store(JobStatus::Error);
         job->stage = "error";
         job->error_message = "Geçici sorgu dosyası oluşturulamadı: " + std::string(e.what());
@@ -943,6 +958,9 @@ void BlastPlusBackend::process_job(std::shared_ptr<BlastPlusJob> job) {
     job->progress.store(30);
     {
         std::lock_guard<std::mutex> lk(job->job_mutex);
+        if (job->cancelled.load()) {
+            return; // cancel() already recorded the cancelled state
+        }
         job->stage = "running_blastn";
     }
 
@@ -969,12 +987,15 @@ void BlastPlusBackend::process_job(std::shared_ptr<BlastPlusJob> job) {
     };
 
     const auto start_proc_time = std::chrono::steady_clock::now();
-    auto res = run_subprocess(args, config_.timeout_seconds);
+    auto res = run_subprocess(args, config_.timeout_seconds, &job->cancelled);
     const auto end_proc_time = std::chrono::steady_clock::now();
     const double search_time_ms = std::chrono::duration<double, std::milli>(end_proc_time - start_proc_time).count();
 
     if (res.timed_out) {
         std::lock_guard<std::mutex> lk(job->job_mutex);
+        if (job->cancelled.load()) {
+            return; // cancel() already recorded the cancelled state
+        }
         job->status.store(JobStatus::Error);
         job->stage = "error";
         job->error_message = "BLAST+ işlemi zaman aşımına uğradı (maksimum süre: " + std::to_string(config_.timeout_seconds) + " saniye)";
@@ -991,6 +1012,9 @@ void BlastPlusBackend::process_job(std::shared_ptr<BlastPlusJob> job) {
             }
         }
         std::lock_guard<std::mutex> lk(job->job_mutex);
+        if (job->cancelled.load()) {
+            return; // cancel() already recorded the cancelled state
+        }
         job->status.store(JobStatus::Error);
         job->stage = "Hata";
         job->error_message = err_msg;
@@ -1000,6 +1024,9 @@ void BlastPlusBackend::process_job(std::shared_ptr<BlastPlusJob> job) {
     job->progress.store(80);
     {
         std::lock_guard<std::mutex> lk(job->job_mutex);
+        if (job->cancelled.load()) {
+            return; // cancel() already recorded the cancelled state
+        }
         job->stage = "parsing_results";
     }
 
@@ -1007,6 +1034,9 @@ void BlastPlusBackend::process_job(std::shared_ptr<BlastPlusJob> job) {
         auto parsed_result = parse_outfmt15_json(res.stdout_str, job->db_name, job->params);
         parsed_result.search_time_ms = search_time_ms;
         std::lock_guard<std::mutex> lk(job->job_mutex);
+        if (job->cancelled.load()) {
+            return; // cancel() already recorded the cancelled state
+        }
         job->result = std::move(parsed_result);
         job->search_time_ms = search_time_ms;
         job->progress.store(100);
@@ -1014,6 +1044,9 @@ void BlastPlusBackend::process_job(std::shared_ptr<BlastPlusJob> job) {
         job->status.store(JobStatus::Done);
     } catch (const std::exception& e) {
         std::lock_guard<std::mutex> lk(job->job_mutex);
+        if (job->cancelled.load()) {
+            return; // cancel() already recorded the cancelled state
+        }
         job->status.store(JobStatus::Error);
         job->stage = "error";
         job->error_message = "BLAST+ JSON sonuç ayrıştırma hatası: " + std::string(e.what());
@@ -1221,8 +1254,11 @@ void BlastPlusBackend::cancel(const JobHandle& handle) {
     std::lock_guard<std::mutex> lock(jobs_mutex_);
     auto it = jobs_.find(handle);
     if (it != jobs_.end()) {
-        it->second->cancelled.store(true);
+        // Set under job_mutex: process_job re-checks it under the same mutex
+        // before every state change, and run_subprocess kills blastn once it
+        // observes the flag.
         std::lock_guard<std::mutex> lk(it->second->job_mutex);
+        it->second->cancelled.store(true);
         if (it->second->status.load() == JobStatus::Queued || it->second->status.load() == JobStatus::Running) {
             it->second->status.store(JobStatus::Error);
             it->second->stage = "İptal edildi";

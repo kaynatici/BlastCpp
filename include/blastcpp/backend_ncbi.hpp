@@ -55,6 +55,7 @@ struct NcbiJobRecord {
     std::chrono::system_clock::time_point submitted_at;
     std::chrono::system_clock::time_point next_poll_time;
     int retry_count{0};
+    bool cancelled{false};          ///< Set by cancel(); guarded by NcbiRemoteBackend::mutex_
     SearchResult result;
 };
 

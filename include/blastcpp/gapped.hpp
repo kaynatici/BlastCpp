@@ -142,7 +142,8 @@ void remove_overlapping_hsps(
     std::span<const uint8_t> query,
     const Database& db,
     const std::vector<Hsp>& ungapped_hsps,
-    const GappedOptions& options = {}
+    const GappedOptions& options = {},
+    std::stop_token stop = {}
 );
 
 /**
