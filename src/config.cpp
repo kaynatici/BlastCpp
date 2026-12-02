@@ -29,6 +29,10 @@ AppConfig AppConfig::from_json(const nlohmann::json& j) {
                     cfg.limits.max_concurrent_jobs = lit.value().get<size_t>();
                 } else if (lkey == "timeout_seconds") {
                     cfg.limits.timeout_seconds = lit.value().get<int>();
+                } else if (lkey == "job_retention_seconds") {
+                    cfg.limits.job_retention_seconds = lit.value().get<size_t>();
+                } else if (lkey == "max_stored_jobs") {
+                    cfg.limits.max_stored_jobs = lit.value().get<size_t>();
                 } else if (lkey == "max_blastn_processes") {
                     cfg.limits.max_blastn_processes = lit.value().get<size_t>();
                 } else {
@@ -112,6 +116,9 @@ AppConfig AppConfig::from_json(const nlohmann::json& j) {
     }
     if (cfg.limits.max_concurrent_jobs == 0) {
         throw std::runtime_error("max_concurrent_jobs en az 1 olmalıdır");
+    }
+    if (cfg.limits.max_stored_jobs == 0) {
+        throw std::runtime_error("max_stored_jobs en az 1 olmalıdır");
     }
     if (cfg.limits.max_blastn_processes == 0) {
         throw std::runtime_error("max_blastn_processes en az 1 olmalıdır");

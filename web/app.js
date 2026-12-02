@@ -396,8 +396,18 @@ function initResultsPage() {
         if (btnCancel) btnCancel.disabled = true;
         if (btnRtoeCancel) btnRtoeCancel.disabled = true;
         fetch(`/api/jobs/${encodeURIComponent(jobId)}/cancel`, { method: 'POST' })
-            .then(res => res.json())
-            .then(() => {
+            .then(res => {
+                // 409: the job finished before it could be cancelled; keep
+                // polling so its results are shown instead of a cancel notice.
+                if (res.status === 409) {
+                    if (btnCancel) btnCancel.disabled = false;
+                    if (btnRtoeCancel) btnRtoeCancel.disabled = false;
+                    return null;
+                }
+                return res.json();
+            })
+            .then(body => {
+                if (body === null) return;
                 clearInterval(pollInterval);
                 hide(loadingCard);
                 errorCardMsg.textContent = 'Arama işlemi kullanıcı tarafından iptal edildi.';

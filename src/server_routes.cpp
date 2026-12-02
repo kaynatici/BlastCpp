@@ -66,26 +66,16 @@ bool check_json_depth(const nlohmann::json& j, int max_depth = 10, int current_d
 } // anonymous namespace
 
 std::shared_ptr<SearchBackend> BlastServer::find_backend_for_job(const std::string& job_id) {
-    std::string backend_name;
-    {
-        std::lock_guard<std::mutex> lock(jobs_map_mutex_);
-        auto it = job_to_backend_.find(job_id);
-        if (it != job_to_backend_.end()) {
-            backend_name = it->second;
-        }
-    }
-    if (!backend_name.empty()) {
-        if (auto backend = backend_registry_.get(backend_name)) {
-            return backend;
-        }
-    }
-    // Unknown mapping (e.g. jobs restored after a restart): ask each backend.
+    // Each backend owns its jobs and their retention, so ask them directly.
+    // (A server-side job -> backend map used to grow without bound.)
     for (const auto& b : backend_registry_.list_all()) {
         try {
-            // Probe only: poll() throws if this backend does not own job_id.
             static_cast<void>(b->poll(job_id));
             return b;
-        } catch (...) {
+        } catch (const JobError& e) {
+            if (e.code() != JobErrorCode::NotFound) {
+                return b;
+            }
         }
     }
     return nullptr;
@@ -378,10 +368,6 @@ void BlastServer::handle_submit(const httplib::Request& req, httplib::Response& 
 
     try {
         std::string job_id = backend->submit(db_name, std::move(records), params);
-        {
-            std::lock_guard<std::mutex> lock(jobs_map_mutex_);
-            job_to_backend_[job_id] = backend_name;
-        }
         JsonLogger::instance().log("INFO", backend_name, job_id, db_name, total_query_len, 0.0, "submitted");
         res.status = 200;
         res.set_content(nlohmann::json{{"job_id", job_id}}.dump(), "application/json; charset=utf-8");
@@ -454,7 +440,23 @@ void BlastServer::handle_cancel(const httplib::Request& req, httplib::Response& 
         return;
     }
 
-    backend->cancel(job_id);
+    switch (backend->cancel(job_id)) {
+        case CancelOutcome::Cancelled:
+            break;
+        case CancelOutcome::AlreadyFinished:
+            // Previously reported as cancelled even though nothing changed.
+            res.status = 409;
+            res.set_content(nlohmann::json{
+                {"job_id", job_id},
+                {"status", to_string(backend->poll(job_id).status)},
+                {"error", "İş zaten tamamlandığı için iptal edilemedi"}
+            }.dump(2), "application/json; charset=utf-8");
+            return;
+        case CancelOutcome::NotFound:
+            res.status = 404;
+            res.set_content(nlohmann::json{{"error", "İş bulunamadı"}}.dump(), "application/json; charset=utf-8");
+            return;
+    }
     JsonLogger::instance().log("INFO", backend->name(), job_id, "", 0, 0.0, "cancelled", "", "İş kullanıcı tarafından iptal edildi");
 
     res.status = 200;
@@ -484,16 +486,20 @@ void BlastServer::handle_result(const httplib::Request& req, httplib::Response& 
     SearchResult result;
     try {
         result = backend->fetch(job_id);
-    } catch (const std::exception& e) {
-        std::string msg = e.what();
-        if (msg.find("tamamlanmadı") != std::string::npos) {
-            res.status = 400;
-        } else if (msg.find("bulunamadı") != std::string::npos) {
-            res.status = 404;
-        } else {
-            res.status = 500;
+    } catch (const JobError& e) {
+        // The status comes from the error code; it used to be guessed from
+        // words in the (Turkish) message, so a failed job whose error text
+        // contained "bulunamadı" was answered with 404.
+        switch (e.code()) {
+            case JobErrorCode::NotFound:    res.status = 404; break;
+            case JobErrorCode::NotFinished: res.status = 400; break;
+            case JobErrorCode::Failed:      res.status = 500; break;
         }
-        res.set_content(nlohmann::json{{"error", msg}}.dump(), "application/json; charset=utf-8");
+        res.set_content(nlohmann::json{{"error", e.what()}}.dump(), "application/json; charset=utf-8");
+        return;
+    } catch (const std::exception& e) {
+        res.status = 500;
+        res.set_content(nlohmann::json{{"error", e.what()}}.dump(), "application/json; charset=utf-8");
         return;
     }
 

@@ -11,9 +11,10 @@ namespace blastcpp {
 
 LocalEngineBackend::LocalEngineBackend(
     std::shared_ptr<DatabaseRegistry> registry,
-    size_t num_threads
+    size_t num_threads,
+    JobRetention retention
 ) : registry_(std::move(registry)),
-    job_manager_(std::make_unique<JobManager>(num_threads)) {
+    job_manager_(std::make_unique<JobManager>(num_threads, retention)) {
     if (!registry_) {
         registry_ = std::make_shared<DatabaseRegistry>();
     }
@@ -64,7 +65,7 @@ JobHandle LocalEngineBackend::submit(
 JobStatusInfo LocalEngineBackend::poll(const JobHandle& handle) {
     auto job = job_manager_->get_job(handle);
     if (!job) {
-        throw std::runtime_error("İş bulunamadı");
+        throw JobError(JobErrorCode::NotFound, "İş bulunamadı");
     }
 
     JobStatusInfo info;
@@ -82,7 +83,7 @@ JobStatusInfo LocalEngineBackend::poll(const JobHandle& handle) {
 SearchResult LocalEngineBackend::fetch(const JobHandle& handle) {
     auto job = job_manager_->get_job(handle);
     if (!job) {
-        throw std::runtime_error("İş bulunamadı");
+        throw JobError(JobErrorCode::NotFound, "İş bulunamadı");
     }
 
     auto st = job->status.load();
@@ -92,10 +93,10 @@ SearchResult LocalEngineBackend::fetch(const JobHandle& handle) {
             std::lock_guard<std::mutex> lk(job->job_mutex);
             err = job->error_message;
         }
-        throw std::runtime_error("İş hatayla sonuçlandı: " + err);
+        throw JobError(JobErrorCode::Failed, "İş hatayla sonuçlandı: " + err);
     }
     if (st != JobStatus::Done) {
-        throw std::runtime_error("İş henüz tamamlanmadı");
+        throw JobError(JobErrorCode::NotFinished, "İş henüz tamamlanmadı");
     }
 
     SearchResult res;
@@ -114,9 +115,12 @@ SearchResult LocalEngineBackend::fetch(const JobHandle& handle) {
     return res;
 }
 
-void LocalEngineBackend::cancel(const JobHandle& handle) {
+CancelOutcome LocalEngineBackend::cancel(const JobHandle& handle) {
     auto job = job_manager_->get_job(handle);
-    if (job) {
+    if (!job) {
+        return CancelOutcome::NotFound;
+    }
+    {
         std::lock_guard<std::mutex> lk(job->job_mutex);
         if (job->status.load() == JobStatus::Queued || job->status.load() == JobStatus::Running) {
             // Requested under job_mutex; the worker re-checks it under the
@@ -126,8 +130,10 @@ void LocalEngineBackend::cancel(const JobHandle& handle) {
             job->status.store(JobStatus::Error);
             job->stage = "İptal edildi";
             job->error_message = "İş kullanıcı tarafından iptal edildi";
+            return CancelOutcome::Cancelled;
         }
     }
+    return CancelOutcome::AlreadyFinished;
 }
 
 } // namespace blastcpp

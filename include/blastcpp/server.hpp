@@ -125,8 +125,6 @@ private:
     std::shared_ptr<NcbiRemoteBackend> ncbi_backend_;
     BackendRegistry backend_registry_;
 
-    mutable std::mutex jobs_map_mutex_;
-    std::unordered_map<std::string, std::string> job_to_backend_;
 
     std::unique_ptr<httplib::Server> svr_;
     std::thread server_thread_;

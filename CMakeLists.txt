@@ -139,6 +139,7 @@ if(BUILD_TESTING)
         tests/test_ncbi_json2_zip.cpp
         tests/test_blast_json.cpp
         tests/test_param_schema.cpp
+        tests/test_job_store.cpp
         tests/test_seed.cpp
         tests/test_extend.cpp
         tests/test_gapped.cpp

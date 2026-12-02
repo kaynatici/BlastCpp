@@ -370,13 +370,21 @@ TEST_CASE("Part 11c: Job cancellation endpoint", "[part11c][server][cancel]") {
     json post_json = json::parse(post_res->body);
     std::string job_id = post_json["job_id"];
 
+    // This tiny job may finish before the cancel request arrives. The
+    // endpoint used to answer "cancelled" either way; it now reports what
+    // actually happened (deterministic cases: test_cancellation.cpp and
+    // test_job_store.cpp).
     auto cancel_res = cli.Post("/api/jobs/" + job_id + "/cancel", "", "application/json");
     REQUIRE(cancel_res != nullptr);
-    CHECK(cancel_res->status == 200);
     json cancel_json = json::parse(cancel_res->body);
-    CHECK(cancel_json["status"] == "error");
-    std::string stage = cancel_json["stage"];
-    CHECK(stage.find("İptal") != std::string::npos);
+    if (cancel_res->status == 200) {
+        CHECK(cancel_json["status"] == "error");
+        std::string stage = cancel_json["stage"];
+        CHECK(stage.find("İptal") != std::string::npos);
+    } else {
+        CHECK(cancel_res->status == 409);
+        CHECK(cancel_json["status"] == "done");
+    }
 
     server.stop();
 }
