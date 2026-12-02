@@ -186,6 +186,17 @@ struct AppConfig {
  */
 [[nodiscard]] std::string format_numeric_arg(double value);
 
+/**
+ * @brief Returns a new random job identifier (RFC 4122 version 4 UUID).
+ *
+ * Job identifiers act as capabilities: anyone holding one can read the job's
+ * results. All 122 random bits are therefore drawn from std::random_device
+ * (the operating system's random source) for every identifier, instead of a
+ * mt19937_64 seeded once with 32 bits, whose outputs could be predicted after
+ * observing a single identifier.
+ */
+[[nodiscard]] std::string generate_job_id();
+
 class BackendRegistry {
 public:
     BackendRegistry() = default;

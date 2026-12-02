@@ -52,7 +52,8 @@ public:
              std::string status, std::string error_code = "", std::string message = "");
 
     void reconfigure(LoggerConfig config);
-    [[nodiscard]] const LoggerConfig& config() const;
+    /// Returns a copy: a reference would outlive the lock that protects it.
+    [[nodiscard]] LoggerConfig config() const;
     void flush();
 
     static JsonLogger& instance();

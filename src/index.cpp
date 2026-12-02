@@ -1,5 +1,6 @@
 #include "blastcpp/index.hpp"
 #include "blastcpp/fasta.hpp"
+#include "blastcpp/fileutil.hpp"
 #include <fstream>
 #include <sstream>
 #include <cstring>
@@ -224,38 +225,6 @@ void validate_bidx_header(const BidxHeader& h) {
     }
     if (h.num_pos > h.total_len) {
         throw_corrupted("k-mer position count exceeds sequence length");
-    }
-}
-
-// Writes a file through a temporary sibling that is renamed over `path` once
-// complete and flushed. Readers that memory-mapped the previous file keep a
-// valid mapping (the old inode is never truncated), and a failed write
-// (e.g. disk full) leaves the previous file untouched.
-template <typename Writer>
-void write_file_atomically(const std::filesystem::path& path, Writer&& write) {
-    static std::atomic<uint64_t> counter{0};
-    std::filesystem::path tmp = path;
-    tmp += ".tmp." + std::to_string(::getpid()) + "." + std::to_string(counter.fetch_add(1));
-
-    try {
-        std::ofstream os(tmp, std::ios::binary | std::ios::trunc);
-        if (!os) {
-            throw std::runtime_error("Failed to open file for writing: " + path.string());
-        }
-        write(os);
-        os.flush();
-        if (!os) {
-            throw std::runtime_error("Failed to write file: " + path.string());
-        }
-        os.close();
-        if (!os) {
-            throw std::runtime_error("Failed to write file: " + path.string());
-        }
-        std::filesystem::rename(tmp, path);
-    } catch (...) {
-        std::error_code ec;
-        std::filesystem::remove(tmp, ec);
-        throw;
     }
 }
 

@@ -1,4 +1,5 @@
 #include "blastcpp/backend_ncbi.hpp"
+#include "blastcpp/fileutil.hpp"
 #include "blastcpp/fasta.hpp"
 #include "blastcpp/encoding.hpp"
 #include <httplib.h>
@@ -15,26 +16,6 @@ namespace blastcpp {
 
 namespace {
 
-std::string generate_uuid_v4() {
-    static thread_local std::random_device rd;
-    static thread_local std::mt19937_64 gen(rd());
-    static thread_local std::uniform_int_distribution<uint64_t> dis;
-
-    uint64_t part1 = dis(gen);
-    uint64_t part2 = dis(gen);
-
-    part1 = (part1 & 0xFFFFFFFFFFFF0FFFULL) | 0x0000000000004000ULL;
-    part2 = (part2 & 0x3FFFFFFFFFFFFFFFULL) | 0x8000000000000000ULL;
-
-    std::ostringstream oss;
-    oss << std::hex << std::setfill('0')
-        << std::setw(8) << static_cast<uint32_t>(part1 >> 32) << "-"
-        << std::setw(4) << static_cast<uint16_t>((part1 >> 16) & 0xFFFF) << "-"
-        << std::setw(4) << static_cast<uint16_t>(part1 & 0xFFFF) << "-"
-        << std::setw(4) << static_cast<uint16_t>(part2 >> 48) << "-"
-        << std::setw(12) << (part2 & 0xFFFFFFFFFFFFULL);
-    return oss.str();
-}
 
 std::string get_current_date_iso() {
     auto now = std::chrono::system_clock::now();
@@ -287,8 +268,7 @@ void NcbiRemoteBackend::record_request() {
             {"last_request_timestamp", std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count()}
         };
 
-        std::ofstream ofs(config_.counter_file);
-        ofs << out_j.dump(2);
+        write_file_atomically(config_.counter_file, out_j.dump(2));
     } catch (...) {}
 }
 
@@ -351,19 +331,6 @@ JobHandle NcbiRemoteBackend::submit(
         throw std::invalid_argument("Sorgu dizisi çok uzun (en fazla " + std::to_string(config_.max_query_length) + " baz olabilir, got: " + std::to_string(total_bases) + ")");
     }
 
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        size_t active_jobs = 0;
-        for (const auto& [h, j] : jobs_) {
-            if (j->status == JobStatus::Queued || j->status == JobStatus::Running) {
-                active_jobs++;
-            }
-        }
-        if (active_jobs >= config_.max_concurrent_jobs) {
-            throw std::runtime_error("Maksimum eşzamanlı NCBI iş sınırına ulaşıldı (" + std::to_string(config_.max_concurrent_jobs) + ")");
-        }
-    }
-
     std::string quota_reason;
     if (!check_daily_quota(quota_reason)) {
         throw std::runtime_error(quota_reason);
@@ -382,7 +349,7 @@ JobHandle NcbiRemoteBackend::submit(
     }
 
     auto record = std::make_shared<NcbiJobRecord>();
-    record->handle = generate_uuid_v4();
+    record->handle = generate_job_id();
     record->db_name = std::move(db_name);
     record->query_fasta = fasta_ss.str();
     record->query_records = query_records;
@@ -396,7 +363,18 @@ JobHandle NcbiRemoteBackend::submit(
     const std::string handle = record->handle;
 
     {
+        // Count active jobs and insert the new one under the same lock, so
+        // concurrent submissions cannot both pass the limit.
         std::lock_guard<std::mutex> lock(mutex_);
+        size_t active_jobs = 0;
+        for (const auto& [h, j] : jobs_) {
+            if (j->status == JobStatus::Queued || j->status == JobStatus::Running) {
+                active_jobs++;
+            }
+        }
+        if (active_jobs >= config_.max_concurrent_jobs) {
+            throw std::runtime_error("Maksimum eşzamanlı NCBI iş sınırına ulaşıldı (" + std::to_string(config_.max_concurrent_jobs) + ")");
+        }
         jobs_[handle] = record;
         save_jobs_state_locked();
     }
@@ -514,7 +492,9 @@ bool NcbiRemoteBackend::parse_search_info(
     bool& out_there_are_hits,
     std::string& out_error
 ) {
-    out_status = "UNKNOWN";
+    // Empty until a Status= line is seen: a response without one (e.g. an
+    // error page) is not the same as NCBI reporting Status=UNKNOWN.
+    out_status.clear();
     out_there_are_hits = false;
     out_error.clear();
 
@@ -847,8 +827,7 @@ void NcbiRemoteBackend::save_jobs_state_locked() {
             }
         }
 
-        std::ofstream ofs(config_.jobs_file);
-        ofs << arr.dump(2);
+        write_file_atomically(config_.jobs_file, arr.dump(2));
     } catch (...) {}
 }
 
@@ -866,11 +845,20 @@ void NcbiRemoteBackend::load_jobs_state() {
 
         for (const auto& j : arr) {
             auto record = std::make_shared<NcbiJobRecord>();
-            record->handle = j.value("handle", generate_uuid_v4());
+            record->handle = j.value("handle", generate_job_id());
             record->rid = j.value("rid", "");
             record->rtoe = j.value("rtoe", 60);
             record->db_name = j.value("db_name", "nt");
             record->query_fasta = j.value("query_fasta", "");
+            // Restore the parsed queries too; results use them for query
+            // names and lengths (previously empty after a restart).
+            if (!record->query_fasta.empty()) {
+                try {
+                    record->query_records = read_fasta(record->query_fasta);
+                } catch (const std::exception&) {
+                    record->query_records.clear();
+                }
+            }
             record->stage = j.value("stage", "NCBI'da çalışıyor (yeniden başlatıldı)");
             record->progress = j.value("progress", 20);
             std::string st_str = j.value("status", "running");
@@ -914,6 +902,48 @@ void NcbiRemoteBackend::load_jobs_state() {
         }
     } catch (...) {}
 }
+
+// ---------------- Transient error handling ----------------
+
+namespace {
+
+constexpr int kMaxTransientRetries = 5;
+
+// HTTP statuses that indicate a temporary condition worth retrying.
+bool is_transient_http_status(int status) {
+    return status == 408 || status == 429 || status >= 500;
+}
+
+std::string transient_failure_message(int http_status) {
+    if (http_status == 429) {
+        return "NCBI istek sınırı aşıldı (HTTP 429: Çok fazla istek), lütfen daha sonra tekrar deneyiniz";
+    }
+    if (http_status == 503) {
+        return "NCBI sunucuları geçici olarak hizmet veremiyor (HTTP 503: Servis Kullanılamıyor), lütfen bekleyiniz";
+    }
+    if (http_status == 200) {
+        return "NCBI'dan anlaşılamayan bir durum yanıtı alındı";
+    }
+    return "NCBI sunucuları geçici olarak yanıt veremiyor (HTTP " + std::to_string(http_status) + ")";
+}
+
+// Schedules the next attempt with exponential backoff and jitter. Returns
+// false once the retry budget is exhausted. Call with the backend mutex held.
+bool schedule_transient_retry(NcbiJobRecord& job, double min_poll_interval_seconds) {
+    if (++job.retry_count > kMaxTransientRetries) {
+        return false;
+    }
+    const double base_backoff = (min_poll_interval_seconds < 1.0) ? min_poll_interval_seconds : 10.0;
+    const double raw_backoff = std::min(120.0, base_backoff * std::pow(2.0, job.retry_count));
+    static thread_local std::mt19937 rng(std::random_device{}());
+    std::uniform_real_distribution<double> jitter_dist(0.5, 1.0);
+    const double backoff = raw_backoff * jitter_dist(rng);
+    job.next_poll_time = std::chrono::system_clock::now() +
+        std::chrono::duration_cast<std::chrono::system_clock::duration>(std::chrono::duration<double>(backoff));
+    return true;
+}
+
+} // anonymous namespace
 
 // ---------------- Background Worker Loop ----------------
 
@@ -1086,35 +1116,34 @@ void NcbiRemoteBackend::worker_loop() {
             continue;
         }
 
-        if (res->status == 429 || res->status == 503) {
+        std::string status_str, err_str;
+        bool has_hits = true;
+        const bool understood = res->status == 200 &&
+                                parse_search_info(res->body, status_str, has_hits, err_str);
+        if (!understood) {
+            // Throttling (429), timeouts (408), server errors (5xx) and status
+            // pages without a Status= line are transient: back off and poll
+            // again instead of failing the job (previously anything but
+            // 429/503 was reported as an expired RID).
             std::lock_guard<std::mutex> lock(mutex_);
             if (job_to_process->cancelled) {
                 continue; // cancelled while the request was in flight
             }
-            job_to_process->retry_count++;
-            if (job_to_process->retry_count > 5) {
+            if (res->status != 200 && !is_transient_http_status(res->status)) {
                 job_to_process->status = JobStatus::Error;
                 job_to_process->stage = "Hata";
-                if (res->status == 429) {
-                    job_to_process->error_message = "NCBI istek sınırı aşıldı (HTTP 429: Çok fazla istek), lütfen daha sonra tekrar deneyiniz";
-                } else {
-                    job_to_process->error_message = "NCBI sunucuları geçici olarak hizmet veremiyor (HTTP 503: Servis Kullanılamıyor), lütfen bekleyiniz";
-                }
+                job_to_process->error_message = "NCBI beklenmeyen bir yanıt verdi (HTTP " + std::to_string(res->status) + ")";
                 save_jobs_state_locked();
                 continue;
             }
-            double base_backoff = (config_.min_poll_interval_seconds < 1.0) ? config_.min_poll_interval_seconds : 10.0;
-            double raw_backoff = std::min(120.0, base_backoff * std::pow(2.0, job_to_process->retry_count));
-            static thread_local std::mt19937 rng(std::random_device{}());
-            std::uniform_real_distribution<double> jitter_dist(0.5, 1.0);
-            double backoff = raw_backoff * jitter_dist(rng);
-            job_to_process->next_poll_time = std::chrono::system_clock::now() + std::chrono::duration_cast<std::chrono::system_clock::duration>(std::chrono::duration<double>(backoff));
+            if (!schedule_transient_retry(*job_to_process, config_.min_poll_interval_seconds)) {
+                job_to_process->status = JobStatus::Error;
+                job_to_process->stage = "Hata";
+                job_to_process->error_message = transient_failure_message(res->status);
+                save_jobs_state_locked();
+            }
             continue;
         }
-
-        std::string status_str, err_str;
-        bool has_hits = true;
-        parse_search_info(res->body, status_str, has_hits, err_str);
 
         if (status_str == "WAITING") {
             std::lock_guard<std::mutex> lock(mutex_);
@@ -1176,6 +1205,13 @@ void NcbiRemoteBackend::worker_loop() {
                 std::lock_guard<std::mutex> lock(mutex_);
                 if (job_to_process->cancelled) {
                     continue; // cancelled while the request was in flight
+                }
+                // A transient failure while downloading is retried: the next
+                // poll sees Status=READY again and repeats the download.
+                const bool transient = !json_res || is_transient_http_status(json_res->status);
+                if (transient && schedule_transient_retry(*job_to_process, config_.min_poll_interval_seconds)) {
+                    job_to_process->stage = "ncbi_running";
+                    continue;
                 }
                 job_to_process->status = JobStatus::Error;
                 job_to_process->stage = "Hata";

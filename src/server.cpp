@@ -14,26 +14,6 @@ namespace blastcpp {
 
 namespace {
 
-std::string generate_uuid_v4() {
-    static thread_local std::random_device rd;
-    static thread_local std::mt19937_64 gen(rd());
-    static thread_local std::uniform_int_distribution<uint64_t> dis;
-
-    uint64_t part1 = dis(gen);
-    uint64_t part2 = dis(gen);
-
-    part1 = (part1 & 0xFFFFFFFFFFFF0FFFULL) | 0x0000000000004000ULL;
-    part2 = (part2 & 0x3FFFFFFFFFFFFFFFULL) | 0x8000000000000000ULL;
-
-    std::ostringstream oss;
-    oss << std::hex << std::setfill('0')
-        << std::setw(8) << static_cast<uint32_t>(part1 >> 32) << "-"
-        << std::setw(4) << static_cast<uint16_t>((part1 >> 16) & 0xFFFF) << "-"
-        << std::setw(4) << static_cast<uint16_t>(part1 & 0xFFFF) << "-"
-        << std::setw(4) << static_cast<uint16_t>(part2 >> 48) << "-"
-        << std::setw(12) << (part2 & 0xFFFFFFFFFFFFULL);
-    return oss.str();
-}
 
 bool is_valid_nucleotide_char(char c) {
     const unsigned char uc = static_cast<unsigned char>(c);
@@ -292,7 +272,7 @@ std::string JobManager::submit_job(
     std::shared_ptr<const DatabaseIndex> db_idx
 ) {
     auto job = std::make_shared<Job>();
-    job->id = generate_uuid_v4();
+    job->id = generate_job_id();
     job->created_at = std::chrono::system_clock::now();
     job->status.store(JobStatus::Queued);
     job->progress.store(0);
@@ -700,6 +680,22 @@ void BlastServer::setup_routes() {
         std::vector<SeqRecord> records;
         try {
             if (query_str[first] == '>') {
+                // Apply the same nucleotide check to FASTA sequence lines as
+                // to raw sequences; letters such as protein residues used to
+                // be accepted silently and encoded as N.
+                std::istringstream lines(query_str);
+                for (std::string line; std::getline(lines, line);) {
+                    const size_t start = line.find_first_not_of(" \t\r");
+                    if (start == std::string::npos || line[start] == '>') continue;
+                    for (char c : line) {
+                        if (std::isspace(static_cast<unsigned char>(c)) || c == '-' || c == '*') continue;
+                        if (!is_valid_nucleotide_char(c)) {
+                            res.status = 400;
+                            res.set_content(nlohmann::json{{"error", "Geçersiz karakter bulundu"}}.dump(), "application/json; charset=utf-8");
+                            return;
+                        }
+                    }
+                }
                 records = read_fasta(query_str);
             } else {
                 for (char c : query_str) {
@@ -1166,11 +1162,13 @@ bool BlastServer::start(bool async) {
 void BlastServer::stop() {
     if (running_.load()) {
         svr_->stop();
-        if (server_thread_.joinable()) {
-            server_thread_.join();
-        }
-        running_.store(false);
     }
+    // Join even if the listener already returned on its own and cleared
+    // running_: destroying a joinable std::thread calls std::terminate.
+    if (server_thread_.joinable()) {
+        server_thread_.join();
+    }
+    running_.store(false);
 }
 
 } // namespace blastcpp
