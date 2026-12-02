@@ -24,6 +24,9 @@
 #include <poll.h>
 #include <signal.h>
 #include <fcntl.h>
+#include <spawn.h>
+
+extern char** environ;
 #else
 #include <windows.h>
 #endif
@@ -97,49 +100,59 @@ SubprocessResult run_subprocess(
     }
 
 #ifndef _WIN32
-    int stdout_pipe[2];
-    int stderr_pipe[2];
+    // Everything the child needs is prepared here: posix_spawnp() does not
+    // run any of our code between fork and exec, so no allocation or lock can
+    // happen in the child of this multithreaded process.
+    std::vector<char*> c_args;
+    c_args.reserve(args.size() + 1);
+    for (const auto& a : args) {
+        c_args.push_back(const_cast<char*>(a.c_str()));
+    }
+    c_args.push_back(nullptr);
 
-    if (pipe(stdout_pipe) != 0 || pipe(stderr_pipe) != 0) {
+    // O_CLOEXEC keeps these pipes from leaking into blastn processes started
+    // concurrently by other jobs; the child only receives the dup2'ed copies.
+    int stdout_pipe[2] = {-1, -1};
+    int stderr_pipe[2] = {-1, -1};
+    if (pipe2(stdout_pipe, O_CLOEXEC) != 0) {
+        return SubprocessResult{-1, "", "Pipe oluşturulamadı", false};
+    }
+    if (pipe2(stderr_pipe, O_CLOEXEC) != 0) {
+        close(stdout_pipe[0]);
+        close(stdout_pipe[1]);
         return SubprocessResult{-1, "", "Pipe oluşturulamadı", false};
     }
 
-    pid_t pid = fork();
-    if (pid < 0) {
-        close(stdout_pipe[0]);
-        close(stdout_pipe[1]);
-        close(stderr_pipe[0]);
-        close(stderr_pipe[1]);
-        return SubprocessResult{-1, "", "Fork işlemi başarısız", false};
-    }
+    posix_spawn_file_actions_t actions;
+    posix_spawn_file_actions_init(&actions);
+    posix_spawn_file_actions_adddup2(&actions, stdout_pipe[1], STDOUT_FILENO);
+    posix_spawn_file_actions_adddup2(&actions, stderr_pipe[1], STDERR_FILENO);
+#if defined(__GLIBC__) && (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 34))
+    // Also close descriptors opened elsewhere without O_CLOEXEC (e.g. the
+    // server's listening socket) so blastn cannot hold them open.
+    posix_spawn_file_actions_addclosefrom_np(&actions, STDERR_FILENO + 1);
+#endif
 
-    if (pid == 0) {
-        // Child process
-        setpgid(0, 0); // New process group
+    // A new process group, set before exec, so a timeout or cancel can kill
+    // blastn together with anything it starts.
+    posix_spawnattr_t attr;
+    posix_spawnattr_init(&attr);
+    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP);
+    posix_spawnattr_setpgroup(&attr, 0);
 
-        close(stdout_pipe[0]);
-        close(stderr_pipe[0]);
+    pid_t pid = -1;
+    const int spawn_rc = posix_spawnp(&pid, c_args[0], &actions, &attr, c_args.data(), environ);
+    posix_spawn_file_actions_destroy(&actions);
+    posix_spawnattr_destroy(&attr);
 
-        dup2(stdout_pipe[1], STDOUT_FILENO);
-        dup2(stderr_pipe[1], STDERR_FILENO);
-
-        close(stdout_pipe[1]);
-        close(stderr_pipe[1]);
-
-        std::vector<char*> c_args;
-        c_args.reserve(args.size() + 1);
-        for (const auto& a : args) {
-            c_args.push_back(const_cast<char*>(a.c_str()));
-        }
-        c_args.push_back(nullptr);
-
-        execvp(c_args[0], c_args.data());
-        _exit(127);
-    }
-
-    // Parent process
     close(stdout_pipe[1]);
     close(stderr_pipe[1]);
+
+    if (spawn_rc != 0) {
+        close(stdout_pipe[0]);
+        close(stderr_pipe[0]);
+        return SubprocessResult{-1, "", std::string("Süreç başlatılamadı: ") + std::strerror(spawn_rc), false};
+    }
 
     // Set non-blocking on read pipes
     fcntl(stdout_pipe[0], F_SETFL, O_NONBLOCK);
@@ -494,6 +507,8 @@ AppConfig AppConfig::from_json(const nlohmann::json& j) {
                 const std::string& skey = sit.key();
                 if (skey == "cors_allowed_origins") {
                     cfg.server.cors_allowed_origins = sit.value().get<std::vector<std::string>>();
+                } else if (skey == "trusted_proxies") {
+                    cfg.server.trusted_proxies = sit.value().get<std::vector<std::string>>();
                 } else if (skey == "rate_limit_per_minute") {
                     cfg.server.rate_limit_per_minute = sit.value().get<size_t>();
                 } else {

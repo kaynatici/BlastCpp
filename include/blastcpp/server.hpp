@@ -45,6 +45,24 @@ struct DatabaseInfo {
 /**
  * @brief In-memory registry for pre-indexed BLAST databases.
  */
+/// Maximum accepted HTTP request body; larger requests are rejected with 413
+/// before their body is read.
+inline constexpr size_t kMaxRequestBodyBytes = 5 * 1024 * 1024;
+
+/**
+ * @brief Determines the client address used for rate limiting.
+ *
+ * X-Forwarded-For is only honoured when the direct peer is a trusted proxy.
+ * The header is then read from the right, skipping trusted proxies, and the
+ * first other address is the client. Addresses further left were supplied by
+ * the client itself and could be forged, so they are never used.
+ */
+[[nodiscard]] std::string resolve_client_ip(
+    const std::string& remote_addr,
+    const std::string& forwarded_for,
+    const std::vector<std::string>& trusted_proxies
+);
+
 class DatabaseRegistry {
 public:
     DatabaseRegistry() = default;

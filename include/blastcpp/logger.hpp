@@ -90,11 +90,17 @@ public:
     void set_limits(size_t max_requests, std::chrono::seconds window);
     void reset();
 
+    /// Number of clients currently holding request history (for monitoring/tests).
+    [[nodiscard]] size_t tracked_clients();
+
 private:
+    void sweep_expired_locked(std::chrono::system_clock::time_point now);
+
     std::mutex mutex_;
     size_t max_requests_;
     std::chrono::seconds window_;
     ClockFn clock_fn_;
+    std::chrono::system_clock::time_point last_sweep_{};
     std::unordered_map<std::string, std::deque<std::chrono::system_clock::time_point>> requests_;
 };
 
