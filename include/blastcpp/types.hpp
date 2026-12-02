@@ -8,8 +8,27 @@
 #include <span>
 #include <string_view>
 #include <stdexcept>
+#include <stop_token>
 
 namespace blastcpp {
+
+/**
+ * @brief Thrown when a search observes a stop request on its std::stop_token.
+ */
+class SearchCancelled : public std::runtime_error {
+public:
+    SearchCancelled() : std::runtime_error("Search cancelled") {}
+};
+
+/**
+ * @brief Throws SearchCancelled if a stop has been requested on @p stop.
+ * A default-constructed token never requests a stop.
+ */
+inline void throw_if_cancelled(const std::stop_token& stop) {
+    if (stop.stop_requested()) {
+        throw SearchCancelled();
+    }
+}
 
 /**
  * @brief Representation of the sequence strand for nucleotide alignments.

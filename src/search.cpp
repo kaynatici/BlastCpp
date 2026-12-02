@@ -6,6 +6,7 @@
 #include <thread>
 #include <atomic>
 #include <mutex>
+#include <exception>
 
 namespace blastcpp {
 
@@ -72,6 +73,46 @@ double compute_query_coverage(size_t query_len, const std::vector<Hsp>& hsps) {
     return (static_cast<double>(covered_bases) * 100.0) / static_cast<double>(query_len);
 }
 
+// Runs body(i) for i in [0, n_items) on up to n_workers threads.
+//
+// An exception escaping a std::jthread calls std::terminate, so each worker
+// catches it, the remaining workers stop picking up new items, and the first
+// exception is rethrown on the calling thread after all workers have joined.
+template <typename Body>
+void run_parallel(size_t n_items, size_t n_workers, Body&& body) {
+    std::atomic<size_t> next{0};
+    std::atomic<bool> failed{false};
+    std::exception_ptr first_error;
+    std::mutex error_mutex;
+
+    {
+        std::vector<std::jthread> workers;
+        workers.reserve(n_workers);
+        for (size_t t = 0; t < n_workers; ++t) {
+            workers.emplace_back([&]() {
+                while (!failed.load(std::memory_order_relaxed)) {
+                    const size_t i = next.fetch_add(1, std::memory_order_relaxed);
+                    if (i >= n_items) break;
+                    try {
+                        body(i);
+                    } catch (...) {
+                        std::lock_guard<std::mutex> lock(error_mutex);
+                        if (!first_error) {
+                            first_error = std::current_exception();
+                        }
+                        failed.store(true, std::memory_order_relaxed);
+                        break;
+                    }
+                }
+            });
+        }
+    } // all jthreads join here
+
+    if (first_error) {
+        std::rethrow_exception(first_error);
+    }
+}
+
 // Single-strand gapped search given seed query and original query
 std::vector<Hsp> run_strand_search(
     std::span<const uint8_t> seed_query,
@@ -79,7 +120,8 @@ std::vector<Hsp> run_strand_search(
     const Database& db,
     const WordIndex& index,
     const SearchParams& params,
-    Strand strand
+    Strand strand,
+    std::stop_token stop
 ) {
     ExtensionOptions ungapped_opts;
     ungapped_opts.scoring = params.scoring;
@@ -111,6 +153,7 @@ std::vector<Hsp> run_strand_search(
 
     // 2. Ungapped extension using unmasked orig_query
     while (i < num_hits) {
+        throw_if_cancelled(stop);
         const uint32_t current_subj = hits[i].subj_idx;
         const int32_t current_diag = hits[i].diagonal;
         size_t j = i + 1;
@@ -216,7 +259,7 @@ std::vector<Hsp> run_strand_search(
     }
 
     // 3. Gapped extension on unmasked orig_query
-    return extend_hsps_gapped(orig_query, db, ungapped_hsps, gapped_opts);
+    return extend_hsps_gapped(orig_query, db, ungapped_hsps, gapped_opts, stop);
 }
 
 } // anonymous namespace
@@ -226,9 +269,11 @@ QueryResult search(
     const WordIndex& index,
     const SeqRecord& query_record,
     const SearchParams& params,
-    ProgressCallback progress_cb
+    ProgressCallback progress_cb,
+    std::stop_token stop
 ) {
     params.validate();
+    throw_if_cancelled(stop);
 
     if (progress_cb) {
         progress_cb(0.05, "encoding");
@@ -268,7 +313,7 @@ QueryResult search(
 
     // 2. Plus strand search
     if (params.strand == StrandOption::Both || params.strand == StrandOption::Plus) {
-        auto plus_hsps = run_strand_search(seed_query_plus, query_record.codes, db, index, params, Strand::Plus);
+        auto plus_hsps = run_strand_search(seed_query_plus, query_record.codes, db, index, params, Strand::Plus, stop);
         collected_hsps.insert(collected_hsps.end(),
                              std::make_move_iterator(plus_hsps.begin()),
                              std::make_move_iterator(plus_hsps.end()));
@@ -283,7 +328,7 @@ QueryResult search(
         const auto seed_query_rc = reverse_complement(seed_query_plus);
         const auto orig_query_rc = reverse_complement(query_record.codes);
 
-        auto minus_hsps = run_strand_search(seed_query_rc, orig_query_rc, db, index, params, Strand::Minus);
+        auto minus_hsps = run_strand_search(seed_query_rc, orig_query_rc, db, index, params, Strand::Minus, stop);
 
         // Convert minus-strand HSP coordinates to standard original query coordinates
         for (auto& h : minus_hsps) {
@@ -336,6 +381,7 @@ QueryResult search(
     const auto orig_query_rc = reverse_complement(query_record.codes);
 
     for (auto& h : filtered_hsps) {
+        throw_if_cancelled(stop);
         if (h.query_end - h.query_start < q_len) {
             std::span<const uint8_t> q_span = (h.strand == Strand::Plus)
                 ? std::span<const uint8_t>(query_record.codes)
@@ -463,10 +509,11 @@ QueryResult search(
     const DatabaseIndex& db_index,
     const SeqRecord& query_record,
     const SearchParams& params,
-    ProgressCallback progress_cb
+    ProgressCallback progress_cb,
+    std::stop_token stop
 ) {
     if (!db_index.is_multi_volume()) {
-        return search(db_index.database(), db_index.index(), query_record, params, progress_cb);
+        return search(db_index.database(), db_index.index(), query_record, params, progress_cb, stop);
     }
 
     const size_t V = db_index.num_volumes();
@@ -487,35 +534,22 @@ QueryResult search(
 
     if (num_threads == 1 || V == 1) {
         for (size_t v = 0; v < V; ++v) {
-            vol_results[v] = search(db_index.volumes()[v].database(), db_index.volumes()[v].index(), query_record, vol_params, nullptr);
+            vol_results[v] = search(db_index.volumes()[v].database(), db_index.volumes()[v].index(), query_record, vol_params, nullptr, stop);
             if (progress_cb) {
                 progress_cb(static_cast<double>(v + 1) / static_cast<double>(V), "volume_search");
             }
         }
     } else {
-        std::atomic<size_t> next_vol{0};
         std::atomic<size_t> completed_vols{0};
         std::mutex progress_mutex;
-        const size_t n_workers = std::min(num_threads, V);
-
-        {
-            std::vector<std::jthread> workers;
-            workers.reserve(n_workers);
-            for (size_t t = 0; t < n_workers; ++t) {
-                workers.emplace_back([&]() {
-                    while (true) {
-                        const size_t v = next_vol.fetch_add(1, std::memory_order_relaxed);
-                        if (v >= V) break;
-                        vol_results[v] = search(db_index.volumes()[v].database(), db_index.volumes()[v].index(), query_record, vol_params, nullptr);
-                        const size_t done = completed_vols.fetch_add(1, std::memory_order_relaxed) + 1;
-                        if (progress_cb) {
-                            std::lock_guard<std::mutex> lock(progress_mutex);
-                            progress_cb(static_cast<double>(done) / static_cast<double>(V), "volume_search");
-                        }
-                    }
-                });
+        run_parallel(V, std::min(num_threads, V), [&](size_t v) {
+            vol_results[v] = search(db_index.volumes()[v].database(), db_index.volumes()[v].index(), query_record, vol_params, nullptr, stop);
+            const size_t done = completed_vols.fetch_add(1, std::memory_order_relaxed) + 1;
+            if (progress_cb) {
+                std::lock_guard<std::mutex> lock(progress_mutex);
+                progress_cb(static_cast<double>(done) / static_cast<double>(V), "volume_search");
             }
-        } // all jthreads join here
+        });
     }
 
     QueryResult merged;
@@ -557,11 +591,12 @@ std::vector<QueryResult> search_all(
     const DatabaseIndex& db_index,
     const std::vector<SeqRecord>& query_records,
     const SearchParams& params,
-    ProgressCallback progress_cb
+    ProgressCallback progress_cb,
+    std::stop_token stop
 ) {
     const size_t n = query_records.size();
     if (n == 0) return {};
-    if (n == 1) return {search(db_index, query_records[0], params, progress_cb)};
+    if (n == 1) return {search(db_index, query_records[0], params, progress_cb, stop)};
 
     const unsigned int hw = std::thread::hardware_concurrency();
     const size_t default_threads = (hw > 0 ? hw : 4);
@@ -572,7 +607,7 @@ std::vector<QueryResult> search_all(
 
     if (num_threads == 1) {
         for (size_t i = 0; i < n; ++i) {
-            results[i] = search(db_index, query_records[i], params, nullptr);
+            results[i] = search(db_index, query_records[i], params, nullptr, stop);
             if (progress_cb) {
                 progress_cb(static_cast<double>(i + 1) / static_cast<double>(n), "batch_search");
             }
@@ -583,32 +618,17 @@ std::vector<QueryResult> search_all(
         return results;
     }
 
-    std::atomic<size_t> next_query{0};
     std::atomic<size_t> completed_queries{0};
     std::mutex progress_mutex;
 
-    {
-        std::vector<std::jthread> workers;
-        const size_t n_workers = std::min(num_threads, n);
-        workers.reserve(n_workers);
-
-        for (size_t t = 0; t < n_workers; ++t) {
-            workers.emplace_back([&]() {
-                while (true) {
-                    const size_t q_idx = next_query.fetch_add(1, std::memory_order_relaxed);
-                    if (q_idx >= n) break;
-
-                    results[q_idx] = search(db_index, query_records[q_idx], params, nullptr);
-                    const size_t done = completed_queries.fetch_add(1, std::memory_order_relaxed) + 1;
-
-                    if (progress_cb) {
-                        std::lock_guard<std::mutex> lock(progress_mutex);
-                        progress_cb(static_cast<double>(done) / static_cast<double>(n), "batch_search");
-                    }
-                }
-            });
+    run_parallel(n, std::min(num_threads, n), [&](size_t q_idx) {
+        results[q_idx] = search(db_index, query_records[q_idx], params, nullptr, stop);
+        const size_t done = completed_queries.fetch_add(1, std::memory_order_relaxed) + 1;
+        if (progress_cb) {
+            std::lock_guard<std::mutex> lock(progress_mutex);
+            progress_cb(static_cast<double>(done) / static_cast<double>(n), "batch_search");
         }
-    } // all jthreads join here
+    });
 
     if (progress_cb) {
         progress_cb(1.0, "complete");
@@ -622,10 +642,11 @@ std::vector<QueryResult> search_all(
     const WordIndex& index,
     const std::vector<SeqRecord>& query_records,
     const SearchParams& params,
-    ProgressCallback progress_cb
+    ProgressCallback progress_cb,
+    std::stop_token stop
 ) {
     DatabaseIndex db_idx(const_cast<Database&>(db), const_cast<WordIndex&>(index));
-    return search_all(db_idx, query_records, params, progress_cb);
+    return search_all(db_idx, query_records, params, progress_cb, stop);
 }
 
 } // namespace blastcpp

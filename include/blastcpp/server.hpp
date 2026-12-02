@@ -22,6 +22,7 @@
 #include <chrono>
 #include <filesystem>
 #include <functional>
+#include <stop_token>
 
 namespace httplib {
 class Server;
@@ -104,6 +105,7 @@ struct Job {
     SearchParams params;
     std::shared_ptr<const DatabaseIndex> db_idx;
     std::vector<QueryResult> results;
+    std::stop_source stop_source;   ///< Requested by cancel(); observed by the running search
 
     mutable std::mutex job_mutex;
 };

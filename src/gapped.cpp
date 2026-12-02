@@ -606,7 +606,8 @@ std::vector<Hsp> extend_hsps_gapped(
     std::span<const uint8_t> query,
     const Database& db,
     const std::vector<Hsp>& ungapped_hsps,
-    const GappedOptions& options
+    const GappedOptions& options,
+    std::stop_token stop
 ) {
     std::vector<Hsp> gapped_results;
     gapped_results.reserve(ungapped_hsps.size());
@@ -625,6 +626,7 @@ std::vector<Hsp> extend_hsps_gapped(
     std::unordered_map<uint64_t, std::vector<size_t>> gapped_by_subject;
 
     for (const auto& uhsp : sorted_uhsps) {
+        throw_if_cancelled(stop);
         if (uhsp.subj_idx >= db.size()) {
             continue;
         }

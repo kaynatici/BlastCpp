@@ -449,9 +449,17 @@ void NcbiRemoteBackend::cancel(const JobHandle& handle) {
     std::lock_guard<std::mutex> lock(mutex_);
     auto it = jobs_.find(handle);
     if (it != jobs_.end()) {
-        it->second->status = JobStatus::Error;
-        it->second->stage = "İptal edildi";
-        it->second->error_message = "İş kullanıcı tarafından iptal edildi";
+        auto& job = it->second;
+        if (job->status != JobStatus::Queued && job->status != JobStatus::Running) {
+            return; // finished jobs keep their result
+        }
+        // worker_loop re-checks this flag under mutex_ before every state
+        // change, so a request still in flight cannot overwrite the
+        // cancellation with Running, Done or another error.
+        job->cancelled = true;
+        job->status = JobStatus::Error;
+        job->stage = "İptal edildi";
+        job->error_message = "İş kullanıcı tarafından iptal edildi";
         save_jobs_state_locked();
     }
 }
@@ -946,6 +954,9 @@ void NcbiRemoteBackend::worker_loop() {
         bool is_localhost = (parsed.host == "127.0.0.1" || parsed.host == "localhost");
         if (parsed.scheme != "https" && !is_localhost) {
             std::lock_guard<std::mutex> lock(mutex_);
+            if (job_to_process->cancelled) {
+                continue; // cancelled while the request was in flight
+            }
             job_to_process->status = JobStatus::Error;
             job_to_process->stage = "Hata";
             job_to_process->error_message = "Üretim ortamında yalnızca HTTPS protokolü desteklenir: " + config_.base_url;
@@ -964,7 +975,7 @@ void NcbiRemoteBackend::worker_loop() {
         // 1. If RID is empty -> perform CMD=Put
         {
             std::lock_guard<std::mutex> lock(mutex_);
-            if (job_to_process->status == JobStatus::Error && job_to_process->stage == "İptal edildi") {
+            if (job_to_process->cancelled) {
                 continue;
             }
         }
@@ -997,6 +1008,9 @@ void NcbiRemoteBackend::worker_loop() {
                 int rtoe = 60;
                 if (parse_put_response(res->body, rid, rtoe, error)) {
                     std::lock_guard<std::mutex> lock(mutex_);
+                    if (job_to_process->cancelled) {
+                        continue; // cancelled while the request was in flight
+                    }
                     job_to_process->rid = rid;
                     job_to_process->rtoe = rtoe;
                     job_to_process->status = JobStatus::Running;
@@ -1012,6 +1026,9 @@ void NcbiRemoteBackend::worker_loop() {
                     save_jobs_state_locked();
                 } else {
                     std::lock_guard<std::mutex> lock(mutex_);
+                    if (job_to_process->cancelled) {
+                        continue; // cancelled while the request was in flight
+                    }
                     job_to_process->status = JobStatus::Error;
                     job_to_process->stage = "Hata";
                     job_to_process->error_message = "NCBI iş gönderme yanıtı anlaşılamadı";
@@ -1020,6 +1037,9 @@ void NcbiRemoteBackend::worker_loop() {
             } else {
                                 std::string err_detail = res ? ("HTTP " + std::to_string(res->status)) : httplib::to_string(res.error());
                 std::lock_guard<std::mutex> lock(mutex_);
+                if (job_to_process->cancelled) {
+                    continue; // cancelled while the request was in flight
+                }
                 job_to_process->retry_count++;
                 if (job_to_process->retry_count > 5) {
                     job_to_process->status = JobStatus::Error;
@@ -1053,6 +1073,9 @@ void NcbiRemoteBackend::worker_loop() {
         auto res = cli.Post(parsed.path, info_params);
         if (!res) {
             std::lock_guard<std::mutex> lock(mutex_);
+            if (job_to_process->cancelled) {
+                continue; // cancelled while the request was in flight
+            }
             job_to_process->retry_count++;
             double base_backoff = (config_.min_poll_interval_seconds < 1.0) ? config_.min_poll_interval_seconds : 5.0;
             double raw_backoff = std::min(60.0, base_backoff * std::pow(2.0, job_to_process->retry_count));
@@ -1065,6 +1088,9 @@ void NcbiRemoteBackend::worker_loop() {
 
         if (res->status == 429 || res->status == 503) {
             std::lock_guard<std::mutex> lock(mutex_);
+            if (job_to_process->cancelled) {
+                continue; // cancelled while the request was in flight
+            }
             job_to_process->retry_count++;
             if (job_to_process->retry_count > 5) {
                 job_to_process->status = JobStatus::Error;
@@ -1092,6 +1118,9 @@ void NcbiRemoteBackend::worker_loop() {
 
         if (status_str == "WAITING") {
             std::lock_guard<std::mutex> lock(mutex_);
+            if (job_to_process->cancelled) {
+                continue; // cancelled while the request was in flight
+            }
             job_to_process->status = JobStatus::Running;
             job_to_process->stage = "ncbi_running";
             job_to_process->progress = std::min(80, job_to_process->progress + 10);
@@ -1113,6 +1142,9 @@ void NcbiRemoteBackend::worker_loop() {
 
             {
                 std::lock_guard<std::mutex> lock(mutex_);
+                if (job_to_process->cancelled) {
+                    continue; // cancelled while the request was in flight
+                }
                 job_to_process->stage = "ncbi_fetching";
                 job_to_process->progress = 90;
             }
@@ -1122,6 +1154,9 @@ void NcbiRemoteBackend::worker_loop() {
                 try {
                     auto parsed_result = parse_json2_response(json_res->body, job_to_process->query_records, job_to_process->db_name, job_to_process->params);
                     std::lock_guard<std::mutex> lock(mutex_);
+                    if (job_to_process->cancelled) {
+                        continue; // cancelled while the request was in flight
+                    }
                     job_to_process->result = std::move(parsed_result);
                     job_to_process->status = JobStatus::Done;
                     job_to_process->stage = "complete";
@@ -1129,6 +1164,9 @@ void NcbiRemoteBackend::worker_loop() {
                     save_jobs_state_locked();
                 } catch (const std::exception& e) {
                     std::lock_guard<std::mutex> lock(mutex_);
+                    if (job_to_process->cancelled) {
+                        continue; // cancelled while the request was in flight
+                    }
                     job_to_process->status = JobStatus::Error;
                     job_to_process->stage = "Hata";
                     job_to_process->error_message = "NCBI JSON sonuç ayrıştırma hatası: " + std::string(e.what());
@@ -1136,6 +1174,9 @@ void NcbiRemoteBackend::worker_loop() {
                 }
             } else {
                 std::lock_guard<std::mutex> lock(mutex_);
+                if (job_to_process->cancelled) {
+                    continue; // cancelled while the request was in flight
+                }
                 job_to_process->status = JobStatus::Error;
                 job_to_process->stage = "Hata";
                 job_to_process->error_message = "NCBI sonuçları indirilemedi";
@@ -1143,12 +1184,18 @@ void NcbiRemoteBackend::worker_loop() {
             }
         } else if (status_str == "FAILED") {
             std::lock_guard<std::mutex> lock(mutex_);
+            if (job_to_process->cancelled) {
+                continue; // cancelled while the request was in flight
+            }
             job_to_process->status = JobStatus::Error;
             job_to_process->stage = "Hata";
             job_to_process->error_message = "NCBI araması başarısız oldu (Status=FAILED): " + err_str;
             save_jobs_state_locked();
         } else if (status_str == "UNKNOWN") {
             std::lock_guard<std::mutex> lock(mutex_);
+            if (job_to_process->cancelled) {
+                continue; // cancelled while the request was in flight
+            }
             job_to_process->status = JobStatus::Error;
             job_to_process->stage = "Hata";
             job_to_process->error_message = "NCBI RID bulunamadı veya süresi dolmuş (Status=UNKNOWN)";
