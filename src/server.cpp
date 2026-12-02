@@ -782,6 +782,23 @@ void BlastServer::setup_routes() {
                 return;
             }
             params.word_size = static_cast<uint32_t>(k);
+            if (backend_name == "local_engine") {
+                // Seeds come from the database index, so a word size below the
+                // index's k cannot be honoured (it used to be ignored silently).
+                auto db_idx = db_registry_->get(db_name);
+                const uint32_t db_k = !db_idx ? 0
+                    : (db_idx->is_multi_volume() && !db_idx->volumes().empty()
+                           ? db_idx->volumes().front().index().k()
+                           : db_idx->index().k());
+                if (params.word_size < db_k) {
+                    res.status = 400;
+                    res.set_content(nlohmann::json{{"error",
+                        "Kelime boyutu (" + std::to_string(params.word_size) +
+                        ") veritabanının kelime boyutundan (" + std::to_string(db_k) +
+                        ") küçük olamaz"}}.dump(), "application/json; charset=utf-8");
+                    return;
+                }
+            }
         }
 
         if (req_json.contains("evalue")) {

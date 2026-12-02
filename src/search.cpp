@@ -328,6 +328,14 @@ QueryResult search(
 ) {
     params.validate();
     throw_if_cancelled(stop);
+    if (params.word_size != 28 && params.word_size < index.k()) {
+        // Seeds come from the index, so a smaller word size cannot be honoured;
+        // it used to be raised to k silently.
+        throw std::invalid_argument(
+            "Word size " + std::to_string(params.word_size) + " is smaller than the database word size " +
+            std::to_string(index.k()) + "; rebuild the database with makedb --word-size " +
+            std::to_string(params.word_size) + " or use a word size >= " + std::to_string(index.k()));
+    }
 
     if (progress_cb) {
         progress_cb(0.05, "encoding");
@@ -644,16 +652,21 @@ QueryResult search(
     return merged;
 }
 
-std::vector<QueryResult> search_all(
-    const DatabaseIndex& db_index,
+namespace {
+
+// Runs search_one(query, progress_cb) for every query, in parallel when more
+// than one thread is configured. Shared by both search_all() overloads so that
+// neither needs to copy the database.
+template <typename SearchOne>
+std::vector<QueryResult> search_all_impl(
     const std::vector<SeqRecord>& query_records,
     const SearchParams& params,
-    ProgressCallback progress_cb,
-    std::stop_token stop
+    const ProgressCallback& progress_cb,
+    SearchOne&& search_one
 ) {
     const size_t n = query_records.size();
     if (n == 0) return {};
-    if (n == 1) return {search(db_index, query_records[0], params, progress_cb, stop)};
+    if (n == 1) return {search_one(query_records[0], progress_cb)};
 
     const unsigned int hw = std::thread::hardware_concurrency();
     const size_t default_threads = (hw > 0 ? hw : 4);
@@ -664,7 +677,7 @@ std::vector<QueryResult> search_all(
 
     if (num_threads == 1) {
         for (size_t i = 0; i < n; ++i) {
-            results[i] = search(db_index, query_records[i], params, nullptr, stop);
+            results[i] = search_one(query_records[i], nullptr);
             if (progress_cb) {
                 progress_cb(static_cast<double>(i + 1) / static_cast<double>(n), "batch_search");
             }
@@ -679,7 +692,7 @@ std::vector<QueryResult> search_all(
     std::mutex progress_mutex;
 
     run_parallel(n, std::min(num_threads, n), [&](size_t q_idx) {
-        results[q_idx] = search(db_index, query_records[q_idx], params, nullptr, stop);
+        results[q_idx] = search_one(query_records[q_idx], nullptr);
         const size_t done = completed_queries.fetch_add(1, std::memory_order_relaxed) + 1;
         if (progress_cb) {
             std::lock_guard<std::mutex> lock(progress_mutex);
@@ -694,6 +707,21 @@ std::vector<QueryResult> search_all(
     return results;
 }
 
+} // anonymous namespace
+
+std::vector<QueryResult> search_all(
+    const DatabaseIndex& db_index,
+    const std::vector<SeqRecord>& query_records,
+    const SearchParams& params,
+    ProgressCallback progress_cb,
+    std::stop_token stop
+) {
+    return search_all_impl(query_records, params, progress_cb,
+        [&](const SeqRecord& query, ProgressCallback cb) {
+            return search(db_index, query, params, std::move(cb), stop);
+        });
+}
+
 std::vector<QueryResult> search_all(
     const Database& db,
     const WordIndex& index,
@@ -702,8 +730,12 @@ std::vector<QueryResult> search_all(
     ProgressCallback progress_cb,
     std::stop_token stop
 ) {
-    DatabaseIndex db_idx(const_cast<Database&>(db), const_cast<WordIndex&>(index));
-    return search_all(db_idx, query_records, params, progress_cb, stop);
+    // Searches db/index in place; this overload used to copy both into a
+    // temporary DatabaseIndex on every call.
+    return search_all_impl(query_records, params, progress_cb,
+        [&](const SeqRecord& query, ProgressCallback cb) {
+            return search(db, index, query, params, std::move(cb), stop);
+        });
 }
 
 } // namespace blastcpp

@@ -208,6 +208,7 @@ int handle_search(int argc, char* argv[]) {
     std::string out_path;
     blastcpp::OutputFormat out_fmt = blastcpp::OutputFormat::Tsv;
     blastcpp::SearchParams params;
+    bool word_size_given = false;
 
     for (int i = 2; i < argc; ++i) {
         std::string_view arg = argv[i];
@@ -313,6 +314,7 @@ int handle_search(int argc, char* argv[]) {
                     return 1;
                 }
                 params.word_size = static_cast<uint32_t>(val);
+                word_size_given = true;
             } catch (const std::exception&) {
                 std::cerr << "Error: invalid integer for word size: " << argv[i] << "\n";
                 return 1;
@@ -430,6 +432,7 @@ int handle_search(int argc, char* argv[]) {
             }
         } else if (arg == "--fast" || arg == "-fast") {
             params.word_size = 28;
+            word_size_given = true;
         } else if (arg == "--task" || arg == "-task") {
             if (i + 1 >= argc) {
                 std::cerr << "Error: " << arg << " requires a task name.\n";
@@ -438,6 +441,7 @@ int handle_search(int argc, char* argv[]) {
             std::string t = argv[++i];
             if (t == "megablast" || t == "fast") {
                 params.word_size = 28;
+                word_size_given = true;
             } else if (t == "blastn") {
                 // standard blastn
             } else {
@@ -468,6 +472,13 @@ int handle_search(int argc, char* argv[]) {
 
     try {
         blastcpp::DatabaseIndex db_idx = blastcpp::DatabaseIndex::load(db_path);
+        if (!word_size_given) {
+            // Default to the word size the database was indexed with, as the
+            // help text documents (previously always 11).
+            params.word_size = db_idx.is_multi_volume() && !db_idx.volumes().empty()
+                ? db_idx.volumes().front().index().k()
+                : db_idx.index().k();
+        }
         std::vector<blastcpp::SeqRecord> query_records = blastcpp::read_fasta_file(query_path);
 
         std::vector<blastcpp::QueryResult> results = blastcpp::search_all(
