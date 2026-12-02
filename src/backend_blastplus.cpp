@@ -219,6 +219,7 @@ JobHandle BlastPlusBackend::submit(
 
     {
         std::lock_guard<std::mutex> lock(jobs_mutex_);
+        prune_jobs_locked();
         jobs_[job_id] = job;
     }
 
@@ -501,11 +502,21 @@ SearchResult BlastPlusBackend::parse_outfmt15_json(
     return sr;
 }
 
+void BlastPlusBackend::prune_jobs_locked() {
+    // Finished jobs used to be kept forever, so the map grew with every
+    // submission for the lifetime of the server.
+    prune_finished_jobs(jobs_, std::chrono::steady_clock::now(), config_.retention, [](const BlastPlusJob& job) {
+        const JobStatus st = job.status.load();
+        return st == JobStatus::Done || st == JobStatus::Error;
+    });
+}
+
 JobStatusInfo BlastPlusBackend::poll(const JobHandle& handle) {
     std::lock_guard<std::mutex> lock(jobs_mutex_);
+    prune_jobs_locked();
     auto it = jobs_.find(handle);
     if (it == jobs_.end()) {
-        throw std::runtime_error("İş bulunamadı");
+        throw JobError(JobErrorCode::NotFound, "İş bulunamadı");
     }
     const auto& job = it->second;
     JobStatusInfo info;
@@ -524,9 +535,10 @@ SearchResult BlastPlusBackend::fetch(const JobHandle& handle) {
     std::shared_ptr<BlastPlusJob> job;
     {
         std::lock_guard<std::mutex> lock(jobs_mutex_);
+        prune_jobs_locked();
         auto it = jobs_.find(handle);
         if (it == jobs_.end()) {
-            throw std::runtime_error("İş bulunamadı");
+            throw JobError(JobErrorCode::NotFound, "İş bulunamadı");
         }
         job = it->second;
     }
@@ -538,31 +550,35 @@ SearchResult BlastPlusBackend::fetch(const JobHandle& handle) {
             std::lock_guard<std::mutex> lk(job->job_mutex);
             err = job->error_message;
         }
-        throw std::runtime_error("İş hatayla sonuçlandı: " + err);
+        throw JobError(JobErrorCode::Failed, "İş hatayla sonuçlandı: " + err);
     }
     if (st != JobStatus::Done) {
-        throw std::runtime_error("İş henüz tamamlanmadı");
+        throw JobError(JobErrorCode::NotFinished, "İş henüz tamamlanmadı");
     }
 
     std::lock_guard<std::mutex> lk(job->job_mutex);
     return job->result;
 }
 
-void BlastPlusBackend::cancel(const JobHandle& handle) {
+CancelOutcome BlastPlusBackend::cancel(const JobHandle& handle) {
     std::lock_guard<std::mutex> lock(jobs_mutex_);
     auto it = jobs_.find(handle);
-    if (it != jobs_.end()) {
-        // Set under job_mutex: process_job re-checks it under the same mutex
-        // before every state change, and run_subprocess kills blastn once it
-        // observes the flag.
-        std::lock_guard<std::mutex> lk(it->second->job_mutex);
-        it->second->cancelled.store(true);
-        if (it->second->status.load() == JobStatus::Queued || it->second->status.load() == JobStatus::Running) {
-            it->second->status.store(JobStatus::Error);
-            it->second->stage = "İptal edildi";
-            it->second->error_message = "İş kullanıcı tarafından iptal edildi";
-        }
+    if (it == jobs_.end()) {
+        return CancelOutcome::NotFound;
     }
+    auto& job = *it->second;
+    // Set under job_mutex: process_job re-checks it under the same mutex
+    // before every state change, and run_subprocess kills blastn once it
+    // observes the flag.
+    std::lock_guard<std::mutex> lk(job.job_mutex);
+    if (job.status.load() != JobStatus::Queued && job.status.load() != JobStatus::Running) {
+        return CancelOutcome::AlreadyFinished;
+    }
+    job.cancelled.store(true);
+    job.status.store(JobStatus::Error);
+    job.stage = "İptal edildi";
+    job.error_message = "İş kullanıcı tarafından iptal edildi";
+    return CancelOutcome::Cancelled;
 }
 
 } // namespace blastcpp

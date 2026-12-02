@@ -328,6 +328,7 @@ JobHandle NcbiRemoteBackend::submit(
         if (active_jobs >= config_.max_concurrent_jobs) {
             throw std::runtime_error("Maksimum eşzamanlı NCBI iş sınırına ulaşıldı (" + std::to_string(config_.max_concurrent_jobs) + ")");
         }
+        prune_jobs_locked();
         jobs_[handle] = record;
         save_jobs_state_locked();
     }
@@ -336,11 +337,20 @@ JobHandle NcbiRemoteBackend::submit(
     return handle;
 }
 
+void NcbiRemoteBackend::prune_jobs_locked() {
+    // Finished jobs (and their results) used to be kept for the lifetime of
+    // the server. Active jobs are never removed here.
+    prune_finished_jobs(jobs_, std::chrono::steady_clock::now(), config_.retention, [](const NcbiJobRecord& job) {
+        return job.status == JobStatus::Done || job.status == JobStatus::Error;
+    });
+}
+
 JobStatusInfo NcbiRemoteBackend::poll(const JobHandle& handle) {
     std::lock_guard<std::mutex> lock(mutex_);
+    prune_jobs_locked();
     auto it = jobs_.find(handle);
     if (it == jobs_.end()) {
-        throw std::runtime_error("İş bulunamadı: " + handle);
+        throw JobError(JobErrorCode::NotFound, "İş bulunamadı: " + handle);
     }
 
     const auto& job = it->second;
@@ -360,29 +370,33 @@ JobStatusInfo NcbiRemoteBackend::poll(const JobHandle& handle) {
 
 SearchResult NcbiRemoteBackend::fetch(const JobHandle& handle) {
     std::lock_guard<std::mutex> lock(mutex_);
+    prune_jobs_locked();
     auto it = jobs_.find(handle);
     if (it == jobs_.end()) {
-        throw std::runtime_error("İş bulunamadı: " + handle);
+        throw JobError(JobErrorCode::NotFound, "İş bulunamadı: " + handle);
     }
 
     const auto& job = it->second;
     if (job->status == JobStatus::Error) {
-        throw std::runtime_error("İş hatayla sonuçlandı: " + job->error_message);
+        throw JobError(JobErrorCode::Failed, "İş hatayla sonuçlandı: " + job->error_message);
     }
     if (job->status != JobStatus::Done) {
-        throw std::runtime_error("İş henüz tamamlanmadı");
+        throw JobError(JobErrorCode::NotFinished, "İş henüz tamamlanmadı");
     }
 
     return job->result;
 }
 
-void NcbiRemoteBackend::cancel(const JobHandle& handle) {
+CancelOutcome NcbiRemoteBackend::cancel(const JobHandle& handle) {
     std::lock_guard<std::mutex> lock(mutex_);
     auto it = jobs_.find(handle);
-    if (it != jobs_.end()) {
+    if (it == jobs_.end()) {
+        return CancelOutcome::NotFound;
+    }
+    {
         auto& job = it->second;
         if (job->status != JobStatus::Queued && job->status != JobStatus::Running) {
-            return; // finished jobs keep their result
+            return CancelOutcome::AlreadyFinished; // finished jobs keep their result
         }
         // worker_loop re-checks this flag under mutex_ before every state
         // change, so a request still in flight cannot overwrite the
@@ -393,6 +407,7 @@ void NcbiRemoteBackend::cancel(const JobHandle& handle) {
         job->error_message = "İş kullanıcı tarafından iptal edildi";
         save_jobs_state_locked();
     }
+    return CancelOutcome::Cancelled;
 }
 
 static std::string format_rtoe_turkish(int rtoe) {
@@ -569,6 +584,7 @@ void NcbiRemoteBackend::worker_loop() {
 
             if (!running_.load()) break;
 
+            prune_jobs_locked();
             auto now = std::chrono::system_clock::now();
             for (auto& [h, j] : jobs_) {
                 if (j->status == JobStatus::Queued || j->status == JobStatus::Running) {

@@ -1,10 +1,12 @@
 #pragma once
 
 #include "blastcpp/backend.hpp"
+#include "blastcpp/job_store.hpp"
 #include <string>
 #include <vector>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <unordered_map>
 #include <chrono>
 #include <filesystem>
@@ -35,6 +37,7 @@ struct NcbiRemoteConfig {
     std::filesystem::path jobs_file{"data/ncbi_remote_jobs.json"};         ///< Persisted active jobs for restart-resume
     size_t min_query_length{20};                            ///< Minimum query length allowed
     size_t max_query_length{10000};                         ///< Maximum query length allowed for remote submission
+    JobRetention retention{};                               ///< How long finished jobs stay available
 };
 
 /**
@@ -57,6 +60,7 @@ struct NcbiJobRecord {
     int retry_count{0};
     bool cancelled{false};          ///< Set by cancel(); guarded by NcbiRemoteBackend::mutex_
     SearchResult result;
+    std::optional<std::chrono::steady_clock::time_point> finished_seen_at; ///< Guarded by the backend mutex
 };
 
 /**
@@ -81,7 +85,7 @@ public:
 
     [[nodiscard]] JobStatusInfo poll(const JobHandle& handle) override;
     [[nodiscard]] SearchResult fetch(const JobHandle& handle) override;
-    void cancel(const JobHandle& handle) override;
+    CancelOutcome cancel(const JobHandle& handle) override;
 
     [[nodiscard]] bool validate_db_name(const std::string& db_name) const {
         return is_whitelisted_db(db_name);
@@ -172,6 +176,7 @@ public:
 
 private:
     void worker_loop();
+    void prune_jobs_locked();
     void save_jobs_state_locked();
     void load_jobs_state();
 

@@ -1,10 +1,12 @@
 #pragma once
 
 #include "blastcpp/backend.hpp"
+#include "blastcpp/job_store.hpp"
 #include <string>
 #include <filesystem>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <semaphore>
 #include <unordered_map>
 
@@ -21,6 +23,7 @@ struct BlastPlusConfig {
     int timeout_seconds{600};
     size_t max_concurrent_processes{2};
     size_t num_threads{2};
+    JobRetention retention{};   ///< How long finished jobs stay available
 };
 
 /**
@@ -48,7 +51,7 @@ public:
 
     [[nodiscard]] SearchResult fetch(const JobHandle& handle) override;
 
-    void cancel(const JobHandle& handle) override;
+    CancelOutcome cancel(const JobHandle& handle) override;
 
     /**
      * @brief Parses BLAST+ -outfmt 15 JSON string into SearchResult.
@@ -88,10 +91,12 @@ private:
         SearchResult result;
 
         mutable std::mutex job_mutex;
+        std::optional<std::chrono::steady_clock::time_point> finished_seen_at; ///< Guarded by jobs_mutex_
     };
 
     void check_availability();
     void process_job(std::shared_ptr<BlastPlusJob> job);
+    void prune_jobs_locked();
 
     BlastPlusConfig config_;
     BackendAvailability availability_{false, "Henüz başlatılmadı"};

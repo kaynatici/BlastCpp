@@ -80,8 +80,8 @@ void ThreadPool::stop() {
 
 // ---------------- JobManager ----------------
 
-JobManager::JobManager(size_t num_threads)
-    : pool_(num_threads) {}
+JobManager::JobManager(size_t num_threads, JobRetention retention)
+    : retention_(retention), pool_(num_threads) {}
 
 JobManager::~JobManager() = default;
 
@@ -106,7 +106,7 @@ std::string JobManager::submit_job(
 
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        cleanup_expired();
+        prune_locked();
         jobs_[job_id] = job;
     }
 
@@ -177,7 +177,7 @@ std::string JobManager::submit_job(
 
 std::shared_ptr<Job> JobManager::get_job(const std::string& id) {
     std::lock_guard<std::mutex> lock(mutex_);
-    cleanup_expired();
+    prune_locked();
     auto it = jobs_.find(id);
     if (it != jobs_.end()) {
         return it->second;
@@ -185,15 +185,19 @@ std::shared_ptr<Job> JobManager::get_job(const std::string& id) {
     return nullptr;
 }
 
-void JobManager::cleanup_expired(std::chrono::seconds max_age) {
-    const auto now = std::chrono::system_clock::now();
-    for (auto it = jobs_.begin(); it != jobs_.end();) {
-        if (now - it->second->created_at > max_age) {
-            it = jobs_.erase(it);
-        } else {
-            ++it;
-        }
-    }
+void JobManager::prune() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    prune_locked();
+}
+
+void JobManager::prune_locked() {
+    // Only finished jobs are removed; jobs used to be dropped one hour after
+    // creation even while still running, so a long search could no longer
+    // be polled or fetched.
+    prune_finished_jobs(jobs_, std::chrono::steady_clock::now(), retention_, [](const Job& job) {
+        const JobStatus st = job.status.load();
+        return st == JobStatus::Done || st == JobStatus::Error;
+    });
 }
 
 } // namespace blastcpp

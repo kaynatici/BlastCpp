@@ -63,7 +63,11 @@ BlastServer::BlastServer(ServerConfig config)
     }
 
     // Register LocalEngineBackend
-    local_backend_ = std::make_shared<LocalEngineBackend>(db_registry_, config_.num_threads);
+    const JobRetention retention{
+        std::chrono::seconds(app_config_.limits.job_retention_seconds),
+        app_config_.limits.max_stored_jobs
+    };
+    local_backend_ = std::make_shared<LocalEngineBackend>(db_registry_, config_.num_threads, retention);
     backend_registry_.register_backend(local_backend_);
 
     // Register BlastPlusBackend
@@ -73,6 +77,7 @@ BlastServer::BlastServer(ServerConfig config)
     bp_cfg.timeout_seconds = app_config_.limits.timeout_seconds;
     bp_cfg.max_concurrent_processes = app_config_.limits.max_blastn_processes;
     bp_cfg.num_threads = 2;
+    bp_cfg.retention = retention;
 
     blastplus_backend_ = std::make_shared<BlastPlusBackend>(bp_cfg);
     backend_registry_.register_backend(blastplus_backend_);
@@ -92,6 +97,7 @@ BlastServer::BlastServer(ServerConfig config)
     ncbi_cfg.jobs_file = app_config_.ncbi.jobs_file;
     ncbi_cfg.min_query_length = app_config_.ncbi.min_query_length;
     ncbi_cfg.max_query_length = app_config_.ncbi.max_query_length;
+    ncbi_cfg.retention = retention;
 
     ncbi_backend_ = std::make_shared<NcbiRemoteBackend>(ncbi_cfg);
     backend_registry_.register_backend(ncbi_backend_);

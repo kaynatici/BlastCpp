@@ -13,6 +13,7 @@
 #include <unordered_map>
 #include <chrono>
 #include <nlohmann/json.hpp>
+#include <stdexcept>
 
 namespace blastcpp {
 
@@ -68,6 +69,34 @@ struct SearchResult {
 
 using JobHandle = std::string;
 
+/// Why a job could not be polled, fetched or found.
+enum class JobErrorCode {
+    NotFound,     ///< No job with this id (unknown, or already removed)
+    NotFinished,  ///< Results requested before the job completed
+    Failed,       ///< The job ended with an error or was cancelled
+};
+
+/**
+ * @brief Error raised by SearchBackend::poll() and fetch(). The message is the
+ * user-facing (Turkish) text; the code drives the HTTP status.
+ */
+class JobError : public std::runtime_error {
+public:
+    JobError(JobErrorCode code, const std::string& message)
+        : std::runtime_error(message), code_(code) {}
+    [[nodiscard]] JobErrorCode code() const noexcept { return code_; }
+
+private:
+    JobErrorCode code_;
+};
+
+/// Result of SearchBackend::cancel().
+enum class CancelOutcome {
+    Cancelled,        ///< The job was queued or running and is now cancelled
+    AlreadyFinished,  ///< The job had already completed or failed; nothing changed
+    NotFound,         ///< No job with this id
+};
+
 /**
  * @brief Abstract interface for sequence alignment search backends.
  */
@@ -117,7 +146,12 @@ public:
     /**
      * @brief Requests cancellation of a job.
      */
-    virtual void cancel(const JobHandle& handle) = 0;
+    /**
+     * @brief Cancels a queued or running job.
+     * @return What happened: Cancelled, AlreadyFinished (the job had already
+     *         completed or failed and is unchanged) or NotFound.
+     */
+    virtual CancelOutcome cancel(const JobHandle& handle) = 0;
 };
 
 /**
@@ -128,6 +162,8 @@ struct AppLimits {
     size_t max_concurrent_jobs{4};
     int timeout_seconds{600};
     size_t max_blastn_processes{2};
+    size_t job_retention_seconds{3600};  ///< Keep finished jobs this long
+    size_t max_stored_jobs{1000};        ///< Keep at most this many finished jobs per backend
 };
 
 struct NcbiConfigSection {

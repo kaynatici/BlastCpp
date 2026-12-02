@@ -1,6 +1,7 @@
 #pragma once
 
 #include "blastcpp/backend.hpp"
+#include "blastcpp/job_store.hpp"
 #include <memory>
 #include <string>
 #include <vector>
@@ -17,7 +18,8 @@ class LocalEngineBackend : public SearchBackend {
 public:
     explicit LocalEngineBackend(
         std::shared_ptr<DatabaseRegistry> registry,
-        size_t num_threads = 2
+        size_t num_threads = 2,
+        JobRetention retention = {}
     );
     ~LocalEngineBackend() override;
 
@@ -40,7 +42,7 @@ public:
 
     [[nodiscard]] SearchResult fetch(const JobHandle& handle) override;
 
-    void cancel(const JobHandle& handle) override;
+    CancelOutcome cancel(const JobHandle& handle) override;
 
     [[nodiscard]] std::shared_ptr<DatabaseRegistry> database_registry() const { return registry_; }
 
