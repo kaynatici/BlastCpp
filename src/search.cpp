@@ -337,6 +337,7 @@ QueryResult search(
             const size_t rc_end = h.query_end;
             h.query_start = q_len - rc_end;
             h.query_end = q_len - rc_start;
+            orient_minus_strand_alignment(h);
             collected_hsps.push_back(std::move(h));
         }
     }
@@ -411,6 +412,7 @@ QueryResult search(
                     const size_t rc_end = h.query_end;
                     h.query_start = q_len - rc_end;
                     h.query_end = q_len - rc_start;
+                    orient_minus_strand_alignment(h);
                 }
                 h.bit_score = compute_bit_score(h.score, karlin_params);
                 h.evalue = compute_evalue(h.score, eff.m_eff, eff.n_eff, karlin_params);

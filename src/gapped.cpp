@@ -527,6 +527,32 @@ std::optional<Hsp> align_gapped_banded(
     return align_gapped_banded(query, subject, dummy_seed, full_opts);
 }
 
+namespace {
+
+std::string reverse_complement_aligned(std::string_view aligned) {
+    std::string out(aligned.rbegin(), aligned.rend());
+    for (char& c : out) {
+        if (c != '-') {
+            c = decode_base(complement_base(encode_base(c)));
+        }
+    }
+    return out;
+}
+
+} // anonymous namespace
+
+void orient_minus_strand_alignment(Hsp& hsp) {
+    if (!hsp.query_align || !hsp.subj_align) {
+        return;
+    }
+    hsp.query_align = reverse_complement_aligned(*hsp.query_align);
+    hsp.subj_align = reverse_complement_aligned(*hsp.subj_align);
+    if (hsp.midline) {
+        std::reverse(hsp.midline->begin(), hsp.midline->end());
+    }
+    hsp.cigar = build_cigar(*hsp.query_align, *hsp.subj_align);
+}
+
 void remove_overlapping_hsps(
     std::vector<Hsp>& hsps,
     double max_overlap_fraction
@@ -717,6 +743,7 @@ std::vector<Hsp> search_gapped_both_strands(
         const size_t rc_end = hsp.query_end;
         hsp.query_start = q_len - rc_end;
         hsp.query_end = q_len - rc_start;
+        orient_minus_strand_alignment(hsp);
     }
 
     all_hsps.insert(all_hsps.end(),

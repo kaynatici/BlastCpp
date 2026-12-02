@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <unordered_set>
+#include <charconv>
 
 #ifndef _WIN32
 #include <unistd.h>
@@ -556,6 +557,17 @@ AppConfig AppConfig::load_from_file(const std::filesystem::path& config_path) {
     return from_json(j);
 }
 
+// ---------------- Argument formatting ----------------
+
+std::string format_numeric_arg(double value) {
+    char buf[64];
+    const auto res = std::to_chars(buf, buf + sizeof(buf), value);
+    if (res.ec != std::errc{}) {
+        throw std::invalid_argument("Sayısal parametre biçimlendirilemedi");
+    }
+    return std::string(buf, res.ptr);
+}
+
 // ---------------- BackendRegistry ----------------
 
 void BackendRegistry::register_backend(std::shared_ptr<SearchBackend> backend) {
@@ -706,8 +718,10 @@ SearchResult LocalEngineBackend::fetch(const JobHandle& handle) {
     res.params = job->params;
     res.search_time_ms = job->search_time_ms;
     if (job->db_idx) {
-        res.db_num_sequences = job->db_idx->database().num_sequences();
-        res.db_total_length = job->db_idx->database().total_length();
+        // DatabaseIndex reports the totals across all volumes; database() is
+        // an empty placeholder for multi-volume databases.
+        res.db_num_sequences = job->db_idx->num_sequences();
+        res.db_total_length = job->db_idx->total_length();
     }
     return res;
 }
@@ -974,7 +988,7 @@ void BlastPlusBackend::process_job(std::shared_ptr<BlastPlusJob> job) {
         "-db", db_arg,
         "-query", temp_query_path.string(),
         "-outfmt", "15",
-        "-evalue", std::to_string(job->params.evalue_threshold),
+        "-evalue", format_numeric_arg(job->params.evalue_threshold),
         "-max_target_seqs", std::to_string(job->params.max_target_seqs),
         "-strand", strand_arg,
         "-dust", job->params.dust ? "yes" : "no",

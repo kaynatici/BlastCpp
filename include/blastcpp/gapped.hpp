@@ -123,6 +123,18 @@ struct GappedOptions {
  * @param hsps Vector of HSPs to filter in place.
  * @param max_overlap_fraction Overlap threshold (default 0.5).
  */
+/**
+ * @brief Converts a minus-strand HSP aligned on the reverse-complemented query
+ * into the orientation used by NCBI BLAST+ (and expected by the output layer):
+ * the query row reads along the plus-strand query and the subject row is the
+ * reverse complement of the subject segment.
+ *
+ * Reverse-complements query_align and subj_align, reverses the midline and
+ * rebuilds the CIGAR. Coordinates and counts are left unchanged. HSPs without
+ * alignment strings are left untouched.
+ */
+void orient_minus_strand_alignment(Hsp& hsp);
+
 void remove_overlapping_hsps(
     std::vector<Hsp>& hsps,
     double max_overlap_fraction = 0.5
