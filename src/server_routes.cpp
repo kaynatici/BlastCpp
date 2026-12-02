@@ -1,6 +1,7 @@
 // REST API endpoint handlers of BlastServer.
 
 #include "blastcpp/server.hpp"
+#include "blastcpp/search_params_schema.hpp"
 #include "blastcpp/fasta.hpp"
 #include "blastcpp/encoding.hpp"
 
@@ -336,144 +337,34 @@ void BlastServer::handle_submit(const httplib::Request& req, httplib::Response& 
         if (db_idx) params.word_size = db_idx->index().k();
     }
 
-    if (req_json.contains("word_size")) {
-        int k = req_json["word_size"].get<int>();
-        if (backend_name == "local_engine" && (k < 7 || k > 13)) {
-            res.status = 400;
-            res.set_content(nlohmann::json{{"error", "Geçersiz kelime boyutu (word size 7 ile 13 arasında olmalıdır)"}}.dump(), "application/json; charset=utf-8");
-            return;
-        }
-        if (k < 4 || k > 64) {
-            res.status = 400;
-            res.set_content(nlohmann::json{{"error", "Geçersiz kelime boyutu (word size 4 ile 64 arasında olmalıdır)"}}.dump(), "application/json; charset=utf-8");
-            return;
-        }
-        params.word_size = static_cast<uint32_t>(k);
-        if (backend_name == "local_engine") {
-            // Seeds come from the database index, so a word size below the
-            // index's k cannot be honoured (it used to be ignored silently).
-            auto db_idx = db_registry_->get(db_name);
-            const uint32_t db_k = !db_idx ? 0
-                : (db_idx->is_multi_volume() && !db_idx->volumes().empty()
-                       ? db_idx->volumes().front().index().k()
-                       : db_idx->index().k());
-            if (params.word_size < db_k) {
-                res.status = 400;
-                res.set_content(nlohmann::json{{"error",
-                    "Kelime boyutu (" + std::to_string(params.word_size) +
-                    ") veritabanının kelime boyutundan (" + std::to_string(db_k) +
-                    ") küçük olamaz"}}.dump(), "application/json; charset=utf-8");
-                return;
-            }
-        }
+    // All search parameters are parsed and validated by the shared schema
+    // (search_params_schema.hpp), which the CLI uses as well.
+    try {
+        apply_search_params_json(req_json, params,
+            backend_name == "local_engine" ? ParamContext::LocalEngine : ParamContext::External);
+    } catch (const ParamError& e) {
+        res.status = 400;
+        res.set_content(nlohmann::json{{"error", e.message_tr()}}.dump(), "application/json; charset=utf-8");
+        return;
     }
 
-    if (req_json.contains("evalue")) {
-        double ev = req_json["evalue"].get<double>();
-        if (ev <= 0.0) {
+    if (backend_name == "local_engine" && req_json.contains("word_size")) {
+        // Seeds come from the database index, so a word size below the
+        // index's k cannot be honoured (it used to be ignored silently).
+        auto db_idx = db_registry_->get(db_name);
+        const uint32_t db_k = !db_idx ? 0
+            : (db_idx->is_multi_volume() && !db_idx->volumes().empty()
+                   ? db_idx->volumes().front().index().k()
+                   : db_idx->index().k());
+        if (params.word_size < db_k) {
             res.status = 400;
-            res.set_content(nlohmann::json{{"error", "Geçersiz E-değeri parametresi (pozitif olmalıdır)"}}.dump(), "application/json; charset=utf-8");
-            return;
-        }
-        params.evalue_threshold = ev;
-    }
-
-    if (req_json.contains("max_target_seqs")) {
-        int mts = req_json["max_target_seqs"].get<int>();
-        if (mts <= 0) {
-            res.status = 400;
-            res.set_content(nlohmann::json{{"error", "Geçersiz maksimum hedef dizi sayısı (en az 1 olmalıdır)"}}.dump(), "application/json; charset=utf-8");
-            return;
-        }
-        params.max_target_seqs = static_cast<size_t>(mts);
-    }
-
-    if (req_json.contains("strand")) {
-        std::string st = req_json["strand"].get<std::string>();
-        try {
-            params.strand = parse_strand_option(st);
-        } catch (...) {
-            res.status = 400;
-            res.set_content(nlohmann::json{{"error", "Geçersiz iplikçik seçeneği (both, plus, minus olmalıdır)"}}.dump(), "application/json; charset=utf-8");
+            res.set_content(nlohmann::json{{"error",
+                "Kelime boyutu (" + std::to_string(params.word_size) +
+                ") veritabanının kelime boyutundan (" + std::to_string(db_k) +
+                ") küçük olamaz"}}.dump(), "application/json; charset=utf-8");
             return;
         }
     }
-
-    if (req_json.contains("dust")) {
-        params.dust = req_json["dust"].get<bool>();
-    }
-
-    if (req_json.contains("xdrop")) {
-        int x = req_json["xdrop"].get<int>();
-        if (x <= 0) {
-            res.status = 400;
-            res.set_content(nlohmann::json{{"error", "Geçersiz X-dropoff parametresi (pozitif olmalıdır)"}}.dump(), "application/json; charset=utf-8");
-            return;
-        }
-        params.x_drop_ungapped = x;
-    }
-
-    if (req_json.contains("band_width")) {
-        int bw = req_json["band_width"].get<int>();
-        if (bw <= 0) {
-            res.status = 400;
-            res.set_content(nlohmann::json{{"error", "Geçersiz bant genişliği parametresi (pozitif olmalıdır)"}}.dump(), "application/json; charset=utf-8");
-            return;
-        }
-        params.band_width = bw;
-    }
-
-    if (req_json.contains("flank")) {
-        int fl = req_json["flank"].get<int>();
-        if (fl < 0) {
-            res.status = 400;
-            res.set_content(nlohmann::json{{"error", "Geçersiz flank parametresi (negatif olamaz)"}}.dump(), "application/json; charset=utf-8");
-            return;
-        }
-        params.flank = fl;
-    }
-
-    if (req_json.contains("gap_trigger")) {
-        const double gt = req_json["gap_trigger"].get<double>();
-        if (!(gt >= 0.0) || gt > 1000.0) {
-            res.status = 400;
-            res.set_content(nlohmann::json{{"error", "Geçersiz gap trigger parametresi (0 ile 1000 bit arasında olmalıdır)"}}.dump(), "application/json; charset=utf-8");
-            return;
-        }
-        params.gap_trigger_bits = gt;
-    }
-
-    if (req_json.contains("scoring") && req_json["scoring"].is_object()) {
-        const auto& sc = req_json["scoring"];
-        if (sc.contains("match")) params.scoring.match = sc["match"].get<int32_t>();
-        if (sc.contains("reward")) params.scoring.match = sc["reward"].get<int32_t>();
-        if (sc.contains("mismatch")) {
-            int32_t mm = sc["mismatch"].get<int32_t>();
-            params.scoring.mismatch = (mm > 0) ? -mm : mm;
-        }
-        if (sc.contains("penalty")) {
-            int32_t p = sc["penalty"].get<int32_t>();
-            params.scoring.mismatch = (p > 0) ? -p : p;
-        }
-        if (sc.contains("gap_open")) params.scoring.gap_open = sc["gap_open"].get<int32_t>();
-        if (sc.contains("gapopen")) params.scoring.gap_open = sc["gapopen"].get<int32_t>();
-        if (sc.contains("gap_extend")) params.scoring.gap_extend = sc["gap_extend"].get<int32_t>();
-        if (sc.contains("gapextend")) params.scoring.gap_extend = sc["gapextend"].get<int32_t>();
-    }
-    if (req_json.contains("match")) params.scoring.match = req_json["match"].get<int32_t>();
-    if (req_json.contains("reward")) params.scoring.match = req_json["reward"].get<int32_t>();
-    if (req_json.contains("mismatch")) {
-        int32_t mm = req_json["mismatch"].get<int32_t>();
-        params.scoring.mismatch = (mm > 0) ? -mm : mm;
-    }
-    if (req_json.contains("penalty")) {
-        int32_t p = req_json["penalty"].get<int32_t>();
-        params.scoring.mismatch = (p > 0) ? -p : p;
-    }
-    if (req_json.contains("gap_open")) params.scoring.gap_open = req_json["gap_open"].get<int32_t>();
-    if (req_json.contains("gapopen")) params.scoring.gap_open = req_json["gapopen"].get<int32_t>();
-    if (req_json.contains("gap_extend")) params.scoring.gap_extend = req_json["gap_extend"].get<int32_t>();
-    if (req_json.contains("gapextend")) params.scoring.gap_extend = req_json["gapextend"].get<int32_t>();
 
     if (backend_name == "local_engine") {
         try {

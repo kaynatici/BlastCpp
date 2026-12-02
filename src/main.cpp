@@ -3,6 +3,7 @@
 #include "blastcpp/fasta.hpp"
 #include "blastcpp/index.hpp"
 #include "blastcpp/search.hpp"
+#include "blastcpp/search_params_schema.hpp"
 #include "blastcpp/output.hpp"
 #include <iostream>
 #include <fstream>
@@ -37,26 +38,13 @@ void print_makedb_help() {
 void print_search_help() {
     std::cout << "Usage: blastcpp search --db <db_prefix> --query <q.fasta> [options]\n\n"
               << "Options:\n"
-              << "  --db, -d <prefix>         Target database index prefix / path (required)\n"
-              << "  --query, -q, -i <path>    Query FASTA sequence file (required)\n"
-              << "  --out, -o <path>          Output file (default: stdout)\n"
-              << "  --outfmt, -f <format>     Output format: 6 (TSV), 0 (pairwise), json (default: 6)\n"
-              << "  --evalue, -e <val>        Expectation value (E-value) threshold (default: 10.0)\n"
-              << "  --max-target-seqs <N>     Maximum number of aligned sequences to keep (default: 100)\n"
-              << "  --strand <strand>         Search strand: both, plus, minus (default: both)\n"
-              << "  --word-size, -w, -k <N>   Seed word size k (7..13, default: from db index)\n"
-              << "  --dust <yes|no>           Enable/disable DUST low-complexity masking for seeding (default: yes)\n"
-              << "  --xdrop <N>               Ungapped X-dropoff threshold (default: 20)\n"
-              << "  --bandwidth, -W <N>       Gapped alignment band half-width W (default: 32)\n"
-              << "  --reward, --match <N>     Match reward (default: 2)\n"
-              << "  --penalty, --mismatch <N> Mismatch penalty (default: -3)\n"
-              << "  --gapopen, --gap-open <N> Gap open penalty (default: 5)\n"
-              << "  --gapextend, --gap-extend <N> Gap extension penalty (default: 2)\n"
-              << "  --flank <N>               Initial window flanking bases (default: 100)\n"
-              << "  --max-flank <N>           Maximum flank for dynamic expansion (default: 1000)\n"
-              << "  --max-expansions <N>      Max window expansion attempts (default: 3, 0=fixed flank)\n"
-              << "  --gap-trigger <bits>      Min. ungapped bit score for gapped extension (default: 27, 0=off)\n"
-              << "  --help, -h                Show this help message\n";
+              << "  --db, -d <prefix>                 Target database index prefix / path (required)\n"
+              << "  --query, -q, -i <path>            Query FASTA sequence file (required)\n"
+              << "  --out, -o <path>                  Output file (default: stdout)\n"
+              << "  --outfmt, -f <format>             Output format: 6 (TSV), 0 (pairwise), json (default: 6)\n"
+              << blastcpp::search_params_cli_help()
+              << "  --fast, --task megablast          Use word size 28 (megablast-style seeding)\n"
+              << "  --help, -h                        Show this help message\n";
 }
 
 int handle_makedb(int argc, char* argv[]) {
@@ -244,192 +232,6 @@ int handle_search(int argc, char* argv[]) {
                 std::cerr << "Error: " << e.what() << "\n";
                 return 1;
             }
-        } else if (arg == "--evalue" || arg == "-evalue" || arg == "-e") {
-            if (i + 1 >= argc) {
-                std::cerr << "Error: " << arg << " requires a numeric E-value threshold.\n";
-                return 1;
-            }
-            try {
-                params.evalue_threshold = std::stod(argv[++i]);
-            } catch (const std::exception&) {
-                std::cerr << "Error: invalid number for E-value: " << argv[i] << "\n";
-                return 1;
-            }
-        } else if (arg == "--max-target-seqs" || arg == "-max-target-seqs" || arg == "-max_target_seqs") {
-            if (i + 1 >= argc) {
-                std::cerr << "Error: " << arg << " requires an integer count argument.\n";
-                return 1;
-            }
-            try {
-                params.max_target_seqs = static_cast<size_t>(std::stoul(argv[++i]));
-            } catch (const std::exception&) {
-                std::cerr << "Error: invalid integer for max-target-seqs: " << argv[i] << "\n";
-                return 1;
-            }
-        } else if (arg == "--strand" || arg == "-strand") {
-            if (i + 1 >= argc) {
-                std::cerr << "Error: " << arg << " requires a strand argument (both, plus, or minus).\n";
-                return 1;
-            }
-            try {
-                params.strand = blastcpp::parse_strand_option(argv[++i]);
-            } catch (const std::exception& e) {
-                std::cerr << "Error: " << e.what() << "\n";
-                return 1;
-            }
-        } else if (arg == "--dust" || arg == "-dust") {
-            if (i + 1 >= argc) {
-                std::cerr << "Error: " << arg << " requires a boolean argument (yes/no).\n";
-                return 1;
-            }
-            std::string val = argv[++i];
-            if (val == "yes" || val == "true" || val == "1" || val == "on") {
-                params.dust = true;
-            } else if (val == "no" || val == "false" || val == "0" || val == "off") {
-                params.dust = false;
-            } else {
-                std::cerr << "Error: invalid value for --dust: " << val << " (expected yes or no).\n";
-                return 1;
-            }
-        } else if (arg == "--xdrop" || arg == "-xdrop") {
-            if (i + 1 >= argc) {
-                std::cerr << "Error: " << arg << " requires an integer X-dropoff value.\n";
-                return 1;
-            }
-            try {
-                params.x_drop_ungapped = std::stoi(argv[++i]);
-            } catch (const std::exception&) {
-                std::cerr << "Error: invalid integer for xdrop: " << argv[i] << "\n";
-                return 1;
-            }
-        } else if (arg == "--word-size" || arg == "-word-size" || arg == "-word_size" || arg == "-w" || arg == "-k") {
-            if (i + 1 >= argc) {
-                std::cerr << "Error: " << arg << " requires an integer word size argument.\n";
-                return 1;
-            }
-            try {
-                int val = std::stoi(argv[++i]);
-                if (val < 7 || val > 13) {
-                    std::cerr << "Error: word size must be between 7 and 13 inclusive (got " << val << ").\n";
-                    return 1;
-                }
-                params.word_size = static_cast<uint32_t>(val);
-                word_size_given = true;
-            } catch (const std::exception&) {
-                std::cerr << "Error: invalid integer for word size: " << argv[i] << "\n";
-                return 1;
-            }
-        } else if (arg == "--bandwidth" || arg == "-bandwidth" || arg == "-W") {
-            if (i + 1 >= argc) {
-                std::cerr << "Error: " << arg << " requires an integer band width.\n";
-                return 1;
-            }
-            try {
-                params.band_width = std::stoi(argv[++i]);
-            } catch (const std::exception&) {
-                std::cerr << "Error: invalid integer for bandwidth: " << argv[i] << "\n";
-                return 1;
-            }
-        } else if (arg == "--reward" || arg == "-reward" || arg == "--match") {
-            if (i + 1 >= argc) {
-                std::cerr << "Error: " << arg << " requires an integer match reward.\n";
-                return 1;
-            }
-            try {
-                params.scoring.match = std::stoi(argv[++i]);
-            } catch (const std::exception&) {
-                std::cerr << "Error: invalid integer for match reward: " << argv[i] << "\n";
-                return 1;
-            }
-        } else if (arg == "--penalty" || arg == "-penalty" || arg == "--mismatch") {
-            if (i + 1 >= argc) {
-                std::cerr << "Error: " << arg << " requires an integer mismatch penalty.\n";
-                return 1;
-            }
-            try {
-                int p = std::stoi(argv[++i]);
-                params.scoring.mismatch = (p > 0) ? -p : p;
-            } catch (const std::exception&) {
-                std::cerr << "Error: invalid integer for mismatch penalty: " << argv[i] << "\n";
-                return 1;
-            }
-        } else if (arg == "--gapopen" || arg == "-gapopen" || arg == "--gap-open") {
-            if (i + 1 >= argc) {
-                std::cerr << "Error: " << arg << " requires an integer gap open penalty.\n";
-                return 1;
-            }
-            try {
-                params.scoring.gap_open = std::stoi(argv[++i]);
-            } catch (const std::exception&) {
-                std::cerr << "Error: invalid integer for gap open penalty: " << argv[i] << "\n";
-                return 1;
-            }
-        } else if (arg == "--gapextend" || arg == "-gapextend" || arg == "--gap-extend") {
-            if (i + 1 >= argc) {
-                std::cerr << "Error: " << arg << " requires an integer gap extension penalty.\n";
-                return 1;
-            }
-            try {
-                params.scoring.gap_extend = std::stoi(argv[++i]);
-            } catch (const std::exception&) {
-                std::cerr << "Error: invalid integer for gap extension penalty: " << argv[i] << "\n";
-                return 1;
-            }
-        } else if (arg == "--flank") {
-            if (i + 1 >= argc) {
-                std::cerr << "Error: " << arg << " requires an integer flank size.\n";
-                return 1;
-            }
-            try {
-                params.flank = std::stoi(argv[++i]);
-            } catch (const std::exception&) {
-                std::cerr << "Error: invalid integer for flank: " << argv[i] << "\n";
-                return 1;
-            }
-        } else if (arg == "--max-flank") {
-            if (i + 1 >= argc) {
-                std::cerr << "Error: " << arg << " requires an integer max flank size.\n";
-                return 1;
-            }
-            try {
-                params.max_flank = std::stoi(argv[++i]);
-            } catch (const std::exception&) {
-                std::cerr << "Error: invalid integer for max flank: " << argv[i] << "\n";
-                return 1;
-            }
-        } else if (arg == "--gap-trigger" || arg == "-gap_trigger") {
-            if (i + 1 >= argc) {
-                std::cerr << "Error: " << arg << " requires a bit score.\n";
-                return 1;
-            }
-            try {
-                params.gap_trigger_bits = std::stod(argv[++i]);
-            } catch (const std::exception&) {
-                std::cerr << "Error: invalid number for gap trigger: " << argv[i] << "\n";
-                return 1;
-            }
-        } else if (arg == "--max-expansions") {
-            if (i + 1 >= argc) {
-                std::cerr << "Error: " << arg << " requires an integer count.\n";
-                return 1;
-            }
-            try {
-                params.max_expansions = std::stoi(argv[++i]);
-            } catch (const std::exception&) {
-                std::cerr << "Error: invalid integer for max expansions: " << argv[i] << "\n";
-                return 1;
-            }
-        } else if (arg == "--threads" || arg == "-threads" || arg == "-num_threads" || arg == "--num-threads") {
-            if (i + 1 >= argc) {
-                std::cerr << "Error: " << arg << " requires an integer thread count.\n";
-                return 1;
-            }
-            try {
-                params.num_threads = std::stoul(argv[++i]);
-            } catch (const std::exception&) {
-                std::cerr << "Error: invalid integer for threads: " << argv[i] << "\n";
-                return 1;
-            }
         } else if (arg == "--fast" || arg == "-fast") {
             params.word_size = 28;
             word_size_given = true;
@@ -447,6 +249,22 @@ int handle_search(int argc, char* argv[]) {
             } else {
                 std::cerr << "Error: unsupported task '" << t << "' (supported: blastn, megablast).\n";
                 return 1;
+            }
+        } else if (const auto* spec = blastcpp::find_search_param_by_flag(arg)) {
+            // Search parameters share one definition with the REST API
+            // (search_params_schema.hpp), including types and ranges.
+            if (i + 1 >= argc) {
+                std::cerr << "Error: " << arg << " requires a value " << spec->cli_value << ".\n";
+                return 1;
+            }
+            try {
+                blastcpp::apply_search_param_cli(*spec, arg, argv[++i], params);
+            } catch (const blastcpp::ParamError& e) {
+                std::cerr << "Error: " << e.message_en() << "\n";
+                return 1;
+            }
+            if (spec->key == "word_size") {
+                word_size_given = true;
             }
         } else {
             std::cerr << "Error: unrecognized option '" << arg << "'. Run 'blastcpp search --help' for usage.\n";
