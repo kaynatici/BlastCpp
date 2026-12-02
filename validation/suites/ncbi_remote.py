@@ -112,7 +112,7 @@ def run(ctx) -> Dict:
             return _skipped("ncbi_remote backend'i kullanılamıyor: " + (ncbi or {}).get("reason", "bilinmiyor"))
 
         ctx.log(f"  NCBI'a gönderiliyor ({NCBI_DATABASE}, {len(fragment)} bp)")
-        started = time.time()
+        started = time.monotonic()
         status, submitted = _request(base + "/api/blast", {
             "backend": "ncbi_remote", "db": NCBI_DATABASE,
             "query": ">lambda_phage_10001_10600\n" + fragment,
@@ -122,18 +122,18 @@ def run(ctx) -> Dict:
         job_id = submitted["job_id"]
 
         last_stage, info = None, {}
-        while time.time() - started < TIMEOUT_SECONDS:
+        while time.monotonic() - started < TIMEOUT_SECONDS:
             status, info = _request(base + f"/api/jobs/{job_id}")
             stage = info.get("stage")
             if stage != last_stage:
-                elapsed = time.time() - started
+                elapsed = time.monotonic() - started
                 timeline.append([f"{elapsed:.0f} s", info.get("status", "?"), stage or "", info.get("rid", "")])
                 ctx.log(f"  {elapsed:5.0f} s  {info.get('status')}  {stage}")
                 last_stage = stage
             if info.get("status") in ("done", "error"):
                 break
             time.sleep(15)
-        elapsed = time.time() - started
+        elapsed = time.monotonic() - started
 
         result, hits = None, []
         if info.get("status") == "done":

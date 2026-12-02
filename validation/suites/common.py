@@ -46,11 +46,14 @@ def run_measured(cmd: Sequence[str], timeout: Optional[float] = None) -> RunResu
         proc = subprocess.Popen(list(cmd), stdout=out, stderr=err)
         deadline = None if timeout is None else start + timeout
         status, rusage = 0, None
-        while True:
+        if deadline is None:
+            # A single blocking wait: no polling loop for long measurements.
+            _, status, rusage = os.wait4(proc.pid, 0)
+        while deadline is not None:
             pid, status, rusage = os.wait4(proc.pid, os.WNOHANG)
             if pid == proc.pid:
                 break
-            if deadline is not None and time.perf_counter() > deadline:
+            if time.perf_counter() > deadline:
                 proc.kill()
                 pid, status, rusage = os.wait4(proc.pid, 0)
                 break
