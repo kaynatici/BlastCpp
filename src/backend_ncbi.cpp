@@ -989,7 +989,7 @@ void NcbiRemoteBackend::worker_loop() {
             form_params.emplace("DATABASE", job_to_process->db_name);
             form_params.emplace("QUERY", job_to_process->query_fasta);
             form_params.emplace("WORD_SIZE", std::to_string(job_to_process->params.word_size));
-            form_params.emplace("EXPECT", std::to_string(job_to_process->params.evalue_threshold));
+            form_params.emplace("EXPECT", format_numeric_arg(job_to_process->params.evalue_threshold));
             form_params.emplace("NUCL_REWARD", std::to_string(job_to_process->params.scoring.match));
             form_params.emplace("NUCL_PENALTY", std::to_string(job_to_process->params.scoring.mismatch));
             form_params.emplace("GAPCOSTS", std::to_string(job_to_process->params.scoring.gap_open) + " " + std::to_string(job_to_process->params.scoring.gap_extend));

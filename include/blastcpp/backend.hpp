@@ -174,6 +174,15 @@ struct AppConfig {
 /**
  * @brief Registry of available SearchBackend instances.
  */
+/**
+ * @brief Formats a floating-point parameter for an external tool or API call.
+ *
+ * Uses the shortest representation that round-trips (e.g. "1e-10", "0.001",
+ * "10"). std::to_string() prints six fixed decimals and turns small E-value
+ * thresholds such as 1e-10 into "0.000000".
+ */
+[[nodiscard]] std::string format_numeric_arg(double value);
+
 class BackendRegistry {
 public:
     BackendRegistry() = default;
