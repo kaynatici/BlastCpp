@@ -47,7 +47,7 @@ In addition to the core search library and CLI tools, `blastcpp` provides a mult
   - Zero-copy memory-mapped (`mmap`) index loading for instant server boot times.
 - **Symmetric DUST Masking**: Morgulis et al. (2006) algorithm for low-complexity query filtering (64-bp sliding windows, threshold 20).
 - **Ungapped X-Drop Extension**: Configurable single-hit and two-hit rules with diagonal grouping and redundant seed suppression.
-- **Banded Affine Gapped Alignment**: Gotoh ($H, E, F$) dynamic programming restricted to a half-band $W$ (default 32) and subwindow flank around the HSP diagonal.
+- **Banded Affine Gapped Alignment**: Gotoh ($H, E, F$) dynamic programming restricted to a half-band $W$ (default 32) and subwindow flank around the HSP diagonal. The final wide-window re-extension uses an adaptive band whose centre follows the alignment (at most one diagonal per row), so long alignments whose indels shift the diagonal by more than $W$ are recovered whole; HSPs already on the path of a re-extended alignment are not re-extended again, which keeps run time linear in query length.
 - **Karlin-Altschul Statistics**: Rigorous bit score calculation, iterative database length adjustment ($m', n'$), and exact E-value evaluation.
 - **Standard Output Formats**: Tabular TSV (`outfmt 6`), pairwise text report (`outfmt 0`), and structured JSON.
 - **Embedded Web Server & GUI**: Dynamic backend selection, fixed-size thread pool, UUID job queue, real-time stage progress polling, interactive SVG hit distribution map, and sortable results table.
