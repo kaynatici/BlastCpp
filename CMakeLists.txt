@@ -67,6 +67,7 @@ add_library(blastcpp_core
     src/gapped.cpp
     src/stats.cpp
     src/search.cpp
+    src/search_params_schema.cpp
     src/output.cpp
     src/backend.cpp
     src/blast_json.cpp
@@ -137,6 +138,7 @@ if(BUILD_TESTING)
         tests/test_server_leftovers.cpp
         tests/test_ncbi_json2_zip.cpp
         tests/test_blast_json.cpp
+        tests/test_param_schema.cpp
         tests/test_seed.cpp
         tests/test_extend.cpp
         tests/test_gapped.cpp
