@@ -1,6 +1,7 @@
 #include "blastcpp/backend_ncbi.hpp"
 #include "blastcpp/fileutil.hpp"
 #include "blastcpp/fasta.hpp"
+#include "blastcpp/ziparchive.hpp"
 #include "blastcpp/encoding.hpp"
 #include <httplib.h>
 #include <fstream>
@@ -540,6 +541,92 @@ SearchResult NcbiRemoteBackend::parse_json2_results(
     return parse_json2_response(json_text, {}, db_name, params);
 }
 
+namespace {
+
+// Appends the per-query report objects of one BLAST JSON document. Single-file
+// output holds an array of {"report": ...}; per-query files of a multi-file
+// archive hold one such object.
+void append_json2_reports(const nlohmann::json& doc, std::vector<nlohmann::json>& reports) {
+    if (!doc.is_object() || !doc.contains("BlastOutput2")) {
+        return;
+    }
+    const auto& output = doc["BlastOutput2"];
+    if (output.is_array()) {
+        for (const auto& report : output) {
+            reports.push_back(report);
+        }
+    } else if (output.is_object()) {
+        reports.push_back(output);
+    }
+}
+
+// Number before ".json" in names like "RID_12.json" (for ordering files).
+long json_file_index(const std::string& name) {
+    const size_t dot = name.rfind(".json");
+    size_t start = dot;
+    while (start > 0 && std::isdigit(static_cast<unsigned char>(name[start - 1]))) {
+        --start;
+    }
+    return (start < dot) ? std::stol(name.substr(start, dot - start)) : -1;
+}
+
+std::string base_name(const std::string& path) {
+    const size_t slash = path.find_last_of("/\\");
+    return slash == std::string::npos ? path : path.substr(slash + 1);
+}
+
+} // anonymous namespace
+
+std::vector<nlohmann::json> NcbiRemoteBackend::collect_json2_reports(const std::string& response_body) {
+    std::vector<nlohmann::json> reports;
+    if (!is_zip_archive(response_body)) {
+        append_json2_reports(nlohmann::json::parse(response_body), reports);
+        return reports;
+    }
+
+    // FORMAT_TYPE=JSON2 returns a ZIP archive with one JSON file per query
+    // and, usually, an index file {"BlastJSON": [{"File": "..."}, ...]}
+    // listing them in query order.
+    std::vector<std::pair<std::string, nlohmann::json>> documents;
+    nlohmann::json index;
+    for (const auto& entry : read_zip_archive(response_body)) {
+        if (entry.name.size() < 5 || entry.name.compare(entry.name.size() - 5, 5, ".json") != 0) {
+            continue;
+        }
+        nlohmann::json doc = nlohmann::json::parse(entry.data);
+        if (doc.is_object() && doc.contains("BlastJSON")) {
+            index = std::move(doc);
+        } else {
+            documents.emplace_back(base_name(entry.name), std::move(doc));
+        }
+    }
+
+    if (index.is_object() && index["BlastJSON"].is_array()) {
+        for (const auto& item : index["BlastJSON"]) {
+            const std::string file = base_name(item.value("File", ""));
+            for (const auto& [name, doc] : documents) {
+                if (name == file) {
+                    append_json2_reports(doc, reports);
+                    break;
+                }
+            }
+        }
+        if (!reports.empty()) {
+            return reports;
+        }
+    }
+
+    std::stable_sort(documents.begin(), documents.end(), [](const auto& a, const auto& b) {
+        const long ia = json_file_index(a.first);
+        const long ib = json_file_index(b.first);
+        return ia != ib ? ia < ib : a.first < b.first;
+    });
+    for (const auto& [name, doc] : documents) {
+        append_json2_reports(doc, reports);
+    }
+    return reports;
+}
+
 SearchResult NcbiRemoteBackend::parse_json2_response(
     const std::string& json_text,
     const std::vector<SeqRecord>& query_records,
@@ -551,15 +638,7 @@ SearchResult NcbiRemoteBackend::parse_json2_response(
     sr.db_name = db_name;
     sr.params = params;
 
-    nlohmann::json root = nlohmann::json::parse(json_text);
-    if (!root.contains("BlastOutput2")) {
-        return sr;
-    }
-
-    const auto& reports = root["BlastOutput2"];
-    if (!reports.is_array()) {
-        return sr;
-    }
+    const std::vector<nlohmann::json> reports = collect_json2_reports(json_text);
 
     for (size_t q_idx = 0; q_idx < reports.size(); ++q_idx) {
         const auto& rep_wrapper = reports[q_idx];

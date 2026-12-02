@@ -140,6 +140,15 @@ public:
     /**
      * @brief Converts NCBI Tabular (outfmt 6) response text into standard SearchResult.
      */
+    /**
+     * @brief Extracts the per-query report objects from a JSON2 response.
+     *
+     * NCBI's URL API returns FORMAT_TYPE=JSON2 as a ZIP archive of JSON
+     * files; a plain JSON document (BlastOutput2 as an array or a single
+     * object) is accepted as well.
+     */
+    static std::vector<nlohmann::json> collect_json2_reports(const std::string& response_body);
+
     static SearchResult parse_tabular_results(
         const std::string& tabular_text,
         const std::string& db_name,

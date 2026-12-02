@@ -13,6 +13,7 @@ RUN echo 'Acquire::Check-Valid-Until "false"; Acquire::Check-Date "false";' > /e
     git \
     ca-certificates \
     libssl-dev \
+    zlib1g-dev \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

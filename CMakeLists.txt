@@ -52,11 +52,13 @@ FetchContent_MakeAvailable(httplib)
 
 
 find_package(Threads REQUIRED)
+find_package(ZLIB REQUIRED) # NCBI returns JSON2 results as ZIP archives
 
 # Core library
 add_library(blastcpp_core
     src/encoding.cpp
     src/fileutil.cpp
+    src/ziparchive.cpp
     src/fasta.cpp
     src/dust.cpp
     src/index.cpp
@@ -81,6 +83,7 @@ target_link_libraries(blastcpp_core PUBLIC
     nlohmann_json::nlohmann_json
     httplib::httplib
     Threads::Threads
+    ZLIB::ZLIB
     $<$<BOOL:${OPENSSL_FOUND}>:OpenSSL::SSL>
     $<$<BOOL:${OPENSSL_FOUND}>:OpenSSL::Crypto>
     PRIVATE blastcpp_warnings
@@ -123,6 +126,7 @@ if(BUILD_TESTING)
         tests/test_memory_bounds.cpp
         tests/test_core_leftovers.cpp
         tests/test_server_leftovers.cpp
+        tests/test_ncbi_json2_zip.cpp
         tests/test_seed.cpp
         tests/test_extend.cpp
         tests/test_gapped.cpp
