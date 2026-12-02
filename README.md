@@ -431,6 +431,15 @@ python3 scripts/verify_sanitizer_matrix.py
 | **ASan + UBSan** | `-fsanitize=address,undefined -g` | 171 / 171 Passed | 37,290 | 0 errors / 0 UB |
 | **ThreadSanitizer** | `-fsanitize=thread -g` (`setarch x86_64 -R`) | 171 / 171 Passed | 37,290 | 0 data races |
 
+### Validation against NCBI BLAST+
+
+The [`validation/`](validation/README.md) folder compares blastcpp with `blastn` on the same scoring parameters: sensitivity against planted homologs (100–60 % identity), E-value calibration on random sequences, run time and peak memory, and an optional end-to-end check against the real NCBI service. One command produces a self-contained HTML report with charts and tables:
+
+```bash
+python3 validation/run_validation.py            # quick profile
+python3 validation/run_validation.py --full     # thesis profile
+```
+
 ---
 
 ## Known Limitations & Differences from NCBI BLAST+
