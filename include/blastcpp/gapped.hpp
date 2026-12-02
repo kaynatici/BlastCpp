@@ -24,6 +24,10 @@ struct GappedOptions {
     double max_overlap_fraction{0.5};    ///< Overlap fraction threshold for redundant HSP removal
     int32_t max_flank{1000};             ///< Maximum flank allowed during dynamic expansion (100 -> 250 -> 500 -> 1000)
     int32_t max_expansions{3};           ///< Maximum dynamic expansion attempts per seed
+    /// Upper bound on band cells per alignment window (one traceback byte each).
+    /// Wider windows are narrowed around the seed; a seed longer than the budget
+    /// allows is reported as its gapless alignment. 0 = unlimited.
+    size_t max_dp_cells{64'000'000};
 };
 
 /**

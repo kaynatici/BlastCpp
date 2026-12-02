@@ -115,6 +115,7 @@ if(BUILD_TESTING)
         tests/test_cancellation.cpp
         tests/test_output_correctness.cpp
         tests/test_server_hardening.cpp
+        tests/test_memory_bounds.cpp
         tests/test_seed.cpp
         tests/test_extend.cpp
         tests/test_gapped.cpp

@@ -55,6 +55,7 @@ void print_search_help() {
               << "  --flank <N>               Initial window flanking bases (default: 100)\n"
               << "  --max-flank <N>           Maximum flank for dynamic expansion (default: 1000)\n"
               << "  --max-expansions <N>      Max window expansion attempts (default: 3, 0=fixed flank)\n"
+              << "  --gap-trigger <bits>      Min. ungapped bit score for gapped extension (default: 27, 0=off)\n"
               << "  --help, -h                Show this help message\n";
 }
 
@@ -392,6 +393,17 @@ int handle_search(int argc, char* argv[]) {
                 params.max_flank = std::stoi(argv[++i]);
             } catch (const std::exception&) {
                 std::cerr << "Error: invalid integer for max flank: " << argv[i] << "\n";
+                return 1;
+            }
+        } else if (arg == "--gap-trigger" || arg == "-gap_trigger") {
+            if (i + 1 >= argc) {
+                std::cerr << "Error: " << arg << " requires a bit score.\n";
+                return 1;
+            }
+            try {
+                params.gap_trigger_bits = std::stod(argv[++i]);
+            } catch (const std::exception&) {
+                std::cerr << "Error: invalid number for gap trigger: " << argv[i] << "\n";
                 return 1;
             }
         } else if (arg == "--max-expansions") {

@@ -135,6 +135,64 @@ std::string build_cigar(std::string_view q_align, std::string_view s_align) {
     return cigar;
 }
 
+namespace {
+
+// Per-cell traceback flags. Only these decisions are kept for the whole band;
+// the scores themselves live in two rolling rows. This replaces a 12-byte
+// DpCell per band cell with one byte while reproducing the original
+// traceback decisions exactly (diagonal first, then E, then F).
+enum TraceBits : uint8_t {
+    kTraceHZero  = 1u << 0, ///< H(i,j) == 0: local alignment starts here
+    kTraceHDiag  = 1u << 1, ///< H(i,j) == H(i-1,j-1) + s(i,j)
+    kTraceHFromE = 1u << 2, ///< H(i,j) == E(i,j)
+    kTraceHFromF = 1u << 3, ///< H(i,j) == F(i,j)
+    kTraceEOpen  = 1u << 4, ///< E(i,j) == H(i-1,j) - (open + extend)
+    kTraceFOpen  = 1u << 5, ///< F(i,j) == H(i,j-1) - (open + extend)
+};
+
+enum class WindowOutcome : uint8_t {
+    Aligned,   ///< DP ran (an HSP may or may not have been found)
+    TooLarge,  ///< even the seed span alone exceeds the DP cell budget
+};
+
+// Fills `out` with a gapless alignment of the seed span. Used when the seed
+// is too long for a banded DP within the cell budget; the seed of the
+// gapped stage is an ungapped HSP, so this alignment is exact.
+Hsp gapless_alignment(
+    std::span<const uint8_t> query,
+    std::span<const uint8_t> subject,
+    const Hsp& seed,
+    const ScoringScheme& scoring
+) {
+    const size_t len = std::min(seed.query_end - seed.query_start, seed.subj_end - seed.subj_start);
+    std::string q_aligned = decode(query.subspan(seed.query_start, len));
+    std::string s_aligned = decode(subject.subspan(seed.subj_start, len));
+
+    Hsp res;
+    res.query_start = seed.query_start;
+    res.query_end = seed.query_start + len;
+    res.subj_start = seed.subj_start;
+    res.subj_end = seed.subj_start + len;
+    res.strand = seed.strand;
+    res.score = score_alignment(q_aligned, s_aligned, scoring);
+    for (size_t i = 0; i < len; ++i) {
+        const uint8_t qc = query[seed.query_start + i];
+        const uint8_t sc = subject[seed.subj_start + i];
+        if (qc < CODE_N && sc < CODE_N && qc == sc) {
+            ++res.identities;
+        } else {
+            ++res.mismatches;
+        }
+    }
+    res.midline = build_midline(q_aligned, s_aligned);
+    res.cigar = build_cigar(q_aligned, s_aligned);
+    res.query_align = std::move(q_aligned);
+    res.subj_align = std::move(s_aligned);
+    return res;
+}
+
+} // anonymous namespace
+
 static std::optional<Hsp> align_gapped_banded_single_window(
     std::span<const uint8_t> query,
     std::span<const uint8_t> subject,
@@ -142,23 +200,45 @@ static std::optional<Hsp> align_gapped_banded_single_window(
     const GappedOptions& options,
     int32_t current_flank,
     bool& hit_left,
-    bool& hit_right
+    bool& hit_right,
+    bool& window_capped,
+    WindowOutcome& outcome
 ) {
     hit_left = false;
     hit_right = false;
+    window_capped = false;
+    outcome = WindowOutcome::Aligned;
 
     if (query.empty() || subject.empty()) {
         return std::nullopt;
     }
 
-    const size_t q_flank = static_cast<size_t>(std::max(0, current_flank));
-    const size_t s_flank = static_cast<size_t>(std::max(0, current_flank));
+    const int32_t W = std::max(1, options.band_width);
+    const int32_t K = 2 * W + 1;
 
-    const size_t q_start = (seed_hsp.query_start > q_flank) ? (seed_hsp.query_start - q_flank) : 0;
-    const size_t q_end = std::min(query.size(), seed_hsp.query_end + q_flank);
+    size_t flank = static_cast<size_t>(std::max(0, current_flank));
 
-    const size_t s_start = (seed_hsp.subj_start > s_flank) ? (seed_hsp.subj_start - s_flank) : 0;
-    const size_t s_end = std::min(subject.size(), seed_hsp.subj_end + s_flank);
+    // Bound the traceback matrix ((rows + 1) * K bytes) by shrinking the
+    // flank around the seed. Rows are query positions in the window.
+    if (options.max_dp_cells > 0) {
+        const size_t max_rows = options.max_dp_cells / static_cast<size_t>(K);
+        const size_t seed_rows = seed_hsp.query_end - seed_hsp.query_start;
+        if (max_rows < 1 || seed_rows + 1 > max_rows) {
+            outcome = WindowOutcome::TooLarge;
+            return std::nullopt;
+        }
+        const size_t affordable_flank = (max_rows - 1 - seed_rows) / 2;
+        if (flank > affordable_flank) {
+            flank = affordable_flank;
+            window_capped = true;
+        }
+    }
+
+    const size_t q_start = (seed_hsp.query_start > flank) ? (seed_hsp.query_start - flank) : 0;
+    const size_t q_end = std::min(query.size(), seed_hsp.query_end + flank);
+
+    const size_t s_start = (seed_hsp.subj_start > flank) ? (seed_hsp.subj_start - flank) : 0;
+    const size_t s_end = std::min(subject.size(), seed_hsp.subj_end + flank);
 
     if (q_end <= q_start || s_end <= s_start) {
         return std::nullopt;
@@ -175,23 +255,22 @@ static std::optional<Hsp> align_gapped_banded_single_window(
     // Center diagonal translated into local window coordinates
     const int64_t d_target = global_d0 - (static_cast<int64_t>(s_start) - static_cast<int64_t>(q_start));
 
-    const int32_t W = std::max(1, options.band_width);
-    const int32_t K = 2 * W + 1;
-
     const int32_t match_score = options.scoring.match;
     const int32_t mismatch_score = options.scoring.mismatch;
-    const int32_t gap_open = options.scoring.gap_open;
     const int32_t gap_extend = options.scoring.gap_extend;
-    const int32_t open_cost = gap_open + gap_extend;
+    const int32_t open_cost = options.scoring.gap_open + gap_extend;
 
-    // Grid indexed as: grid[i * K + k] where k = j - (i + d_target - W)
-    std::vector<DpCell> grid(static_cast<size_t>((m + 1) * K));
+    // Band cell k of row i is column j = i + d_target - W + k.
+    std::vector<uint8_t> trace(static_cast<size_t>((m + 1) * K), 0);
+    std::vector<DpCell> prev_row(static_cast<size_t>(K));
+    std::vector<DpCell> curr_row(static_cast<size_t>(K));
 
-    // Initialize row 0
+    // Row 0
     for (int32_t k = 0; k < K; ++k) {
         const int64_t j = 0 + d_target - W + k;
         if (j >= 0 && j <= n) {
-            grid[0 * K + k].H = 0;
+            prev_row[static_cast<size_t>(k)].H = 0;
+            trace[static_cast<size_t>(k)] = kTraceHZero;
         }
     }
 
@@ -200,8 +279,8 @@ static std::optional<Hsp> align_gapped_banded_single_window(
     int64_t best_j = 0;
 
     for (int64_t i = 1; i <= m; ++i) {
-        DpCell* const row_curr = &grid[static_cast<size_t>(i * K)];
-        const DpCell* const row_prev = &grid[static_cast<size_t>((i - 1) * K)];
+        std::fill(curr_row.begin(), curr_row.end(), DpCell{});
+        uint8_t* const trace_row = &trace[static_cast<size_t>(i * K)];
         const uint8_t q_c = q_sub[static_cast<size_t>(i - 1)];
 
         for (int32_t k = 0; k < K; ++k) {
@@ -210,45 +289,52 @@ static std::optional<Hsp> align_gapped_banded_single_window(
                 continue;
             }
 
+            DpCell& cell = curr_row[static_cast<size_t>(k)];
             if (j == 0) {
-                row_curr[k].H = 0;
+                cell.H = 0;
+                trace_row[k] = kTraceHZero;
                 continue;
             }
 
-            // 1. Compute E(i, j): gap in subject (query base consumed from row i-1, col j)
-            // In row i-1: k_up = j - ((i-1) + d_target - W) = k + 1
+            uint8_t flags = 0;
+
+            // E(i, j): gap in subject, from row i-1 at band index k+1.
             int32_t e_val = kNegInf;
             if (k + 1 < K) {
                 const int64_t prev_j = (i - 1) + d_target - W + (k + 1);
                 if (prev_j >= 0 && prev_j <= n) {
-                    const auto& up_cell = row_prev[k + 1];
-                    const int32_t from_h = (up_cell.H > kNegInf / 2) ? (up_cell.H - open_cost) : kNegInf;
-                    const int32_t from_e = (up_cell.E > kNegInf / 2) ? (up_cell.E - gap_extend) : kNegInf;
+                    const DpCell& up = prev_row[static_cast<size_t>(k + 1)];
+                    const int32_t from_h = (up.H > kNegInf / 2) ? (up.H - open_cost) : kNegInf;
+                    const int32_t from_e = (up.E > kNegInf / 2) ? (up.E - gap_extend) : kNegInf;
                     e_val = std::max(from_h, from_e);
+                    if (from_h != kNegInf && e_val == from_h) {
+                        flags |= kTraceEOpen;
+                    }
                 }
             }
-            row_curr[k].E = e_val;
+            cell.E = e_val;
 
-            // 2. Compute F(i, j): gap in query (subject base consumed from row i, col j-1)
-            // In row i: k_left = (j - 1) - (i + d_target - W) = k - 1
+            // F(i, j): gap in query, from row i at band index k-1.
             int32_t f_val = kNegInf;
             if (k > 0) {
                 const int64_t prev_j = i + d_target - W + (k - 1);
                 if (prev_j >= 0 && prev_j <= n) {
-                    const auto& left_cell = row_curr[k - 1];
-                    const int32_t from_h = (left_cell.H > kNegInf / 2) ? (left_cell.H - open_cost) : kNegInf;
-                    const int32_t from_f = (left_cell.F > kNegInf / 2) ? (left_cell.F - gap_extend) : kNegInf;
+                    const DpCell& left = curr_row[static_cast<size_t>(k - 1)];
+                    const int32_t from_h = (left.H > kNegInf / 2) ? (left.H - open_cost) : kNegInf;
+                    const int32_t from_f = (left.F > kNegInf / 2) ? (left.F - gap_extend) : kNegInf;
                     f_val = std::max(from_h, from_f);
+                    if (from_h != kNegInf && f_val == from_h) {
+                        flags |= kTraceFOpen;
+                    }
                 }
             }
-            row_curr[k].F = f_val;
+            cell.F = f_val;
 
-            // 3. Compute H(i, j): match/mismatch diagonal
-            // Diagonal cell is (i-1, j-1): in row i-1, k_diag = (j-1) - ((i-1) + d_target - W) = k
+            // H(i, j): diagonal from (i-1, j-1), same band index k.
             int32_t h_diag = kNegInf;
             const int64_t diag_j = (i - 1) + d_target - W + k;
             if (diag_j >= 0 && diag_j <= n) {
-                const int32_t prev_h = row_prev[k].H;
+                const int32_t prev_h = prev_row[static_cast<size_t>(k)].H;
                 if (prev_h >= 0) {
                     const uint8_t s_c = s_sub[static_cast<size_t>(j - 1)];
                     const int32_t sub_score = (q_c < CODE_N && s_c < CODE_N && q_c == s_c)
@@ -259,7 +345,13 @@ static std::optional<Hsp> align_gapped_banded_single_window(
             }
 
             const int32_t h_val = std::max({0, h_diag, e_val, f_val});
-            row_curr[k].H = h_val;
+            cell.H = h_val;
+
+            if (h_val == 0) flags |= kTraceHZero;
+            if (h_diag != kNegInf && h_val == h_diag) flags |= kTraceHDiag;
+            if (h_val == e_val) flags |= kTraceHFromE;
+            if (h_val == f_val) flags |= kTraceHFromF;
+            trace_row[k] = flags;
 
             if (h_val > best_score) {
                 best_score = h_val;
@@ -267,6 +359,8 @@ static std::optional<Hsp> align_gapped_banded_single_window(
                 best_j = j;
             }
         }
+
+        std::swap(prev_row, curr_row);
     }
 
     if (best_score <= 0 || best_score < options.min_score) {
@@ -289,41 +383,27 @@ static std::optional<Hsp> align_gapped_banded_single_window(
             break;
         }
 
-        const size_t cell_idx = static_cast<size_t>(curr_i * K + k_idx);
+        const uint8_t flags = trace[static_cast<size_t>(curr_i * K + k_idx)];
 
         if (curr_state == MatrixState::InH) {
-            if (grid[cell_idx].H == 0) {
+            if (flags & kTraceHZero) {
                 break;
             }
-
-            if (curr_i > 0 && curr_j > 0) {
-                const uint8_t q_c = q_sub[static_cast<size_t>(curr_i - 1)];
-                const uint8_t s_c = s_sub[static_cast<size_t>(curr_j - 1)];
-                const int32_t sub_score = (q_c < CODE_N && s_c < CODE_N && q_c == s_c)
-                                          ? match_score
-                                          : mismatch_score;
-                const size_t diag_idx = static_cast<size_t>((curr_i - 1) * K + k_idx);
-                const int32_t prev_h = grid[diag_idx].H;
-
-                if (grid[cell_idx].H == prev_h + sub_score) {
-                    q_aligned.push_back(decode_base(q_c));
-                    s_aligned.push_back(decode_base(s_c));
-                    --curr_i;
-                    --curr_j;
-                    continue;
-                }
+            if (curr_i > 0 && curr_j > 0 && (flags & kTraceHDiag)) {
+                q_aligned.push_back(decode_base(q_sub[static_cast<size_t>(curr_i - 1)]));
+                s_aligned.push_back(decode_base(s_sub[static_cast<size_t>(curr_j - 1)]));
+                --curr_i;
+                --curr_j;
+                continue;
             }
-
-            if (grid[cell_idx].H == grid[cell_idx].E) {
+            if (flags & kTraceHFromE) {
                 curr_state = MatrixState::InE;
                 continue;
             }
-
-            if (grid[cell_idx].H == grid[cell_idx].F) {
+            if (flags & kTraceHFromF) {
                 curr_state = MatrixState::InF;
                 continue;
             }
-
             break;
         }
 
@@ -332,25 +412,10 @@ static std::optional<Hsp> align_gapped_banded_single_window(
             if (curr_i <= 0) {
                 break;
             }
-            const uint8_t q_c = q_sub[static_cast<size_t>(curr_i - 1)];
-            q_aligned.push_back(decode_base(q_c));
+            q_aligned.push_back(decode_base(q_sub[static_cast<size_t>(curr_i - 1)]));
             s_aligned.push_back('-');
-
-            const int64_t up_k = k_idx + 1;
-            if (up_k < K) {
-                const size_t up_idx = static_cast<size_t>((curr_i - 1) * K + up_k);
-                const int32_t h_up = grid[up_idx].H;
-                if (grid[cell_idx].E == h_up - open_cost) {
-                    --curr_i;
-                    curr_state = MatrixState::InH;
-                } else {
-                    --curr_i;
-                    curr_state = MatrixState::InE;
-                }
-            } else {
-                --curr_i;
-                curr_state = MatrixState::InH;
-            }
+            curr_state = (k_idx + 1 >= K || (flags & kTraceEOpen)) ? MatrixState::InH : MatrixState::InE;
+            --curr_i;
             continue;
         }
 
@@ -359,25 +424,10 @@ static std::optional<Hsp> align_gapped_banded_single_window(
             if (curr_j <= 0) {
                 break;
             }
-            const uint8_t s_c = s_sub[static_cast<size_t>(curr_j - 1)];
             q_aligned.push_back('-');
-            s_aligned.push_back(decode_base(s_c));
-
-            const int64_t left_k = k_idx - 1;
-            if (left_k >= 0) {
-                const size_t left_idx = static_cast<size_t>(curr_i * K + left_k);
-                const int32_t h_left = grid[left_idx].H;
-                if (grid[cell_idx].F == h_left - open_cost) {
-                    --curr_j;
-                    curr_state = MatrixState::InH;
-                } else {
-                    --curr_j;
-                    curr_state = MatrixState::InF;
-                }
-            } else {
-                --curr_j;
-                curr_state = MatrixState::InH;
-            }
+            s_aligned.push_back(decode_base(s_sub[static_cast<size_t>(curr_j - 1)]));
+            curr_state = (k_idx - 1 < 0 || (flags & kTraceFOpen)) ? MatrixState::InH : MatrixState::InF;
+            --curr_j;
             continue;
         }
     }
@@ -466,10 +516,28 @@ std::optional<Hsp> align_gapped_banded(
     for (int32_t exp_step = 0; exp_step <= max_expansions; ++exp_step) {
         bool hit_left = false;
         bool hit_right = false;
+        bool window_capped = false;
+        WindowOutcome outcome = WindowOutcome::Aligned;
 
         auto hsp_opt = align_gapped_banded_single_window(
-            query, subject, seed_hsp, options, current_flank, hit_left, hit_right
+            query, subject, seed_hsp, options, current_flank, hit_left, hit_right, window_capped, outcome
         );
+
+        if (outcome == WindowOutcome::TooLarge) {
+            // The seed span alone does not fit the DP budget. A gapless seed
+            // (no alignment rows yet, i.e. an ungapped HSP) is reported as is;
+            // an already gapped HSP cannot be improved within the budget.
+            const bool seed_in_bounds = seed_hsp.query_end <= query.size() &&
+                                        seed_hsp.subj_end <= subject.size() &&
+                                        seed_hsp.query_start < seed_hsp.query_end;
+            if (!seed_hsp.query_align && seed_hsp.gaps == 0 && seed_in_bounds) {
+                Hsp gapless = gapless_alignment(query, subject, seed_hsp, options.scoring);
+                if (gapless.score > 0 && gapless.score >= options.min_score) {
+                    return gapless;
+                }
+            }
+            return best_hsp;
+        }
 
         if (hsp_opt) {
             best_hsp = std::move(hsp_opt);
@@ -481,8 +549,8 @@ std::optional<Hsp> align_gapped_banded(
             break;
         }
 
-        // Stop if expansion limits reached
-        if (exp_step >= max_expansions || current_flank >= max_flank) {
+        // Stop if expansion limits reached, or the DP budget already capped the window.
+        if (window_capped || exp_step >= max_expansions || current_flank >= max_flank) {
             break;
         }
 
@@ -523,6 +591,8 @@ std::optional<Hsp> align_gapped_banded(
     // For whole-sequence alignment, flank should cover the full sequence length
     GappedOptions full_opts = options;
     full_opts.flank = static_cast<int32_t>(std::max(query.size(), subject.size()));
+    // An explicit whole-sequence alignment is not subject to the DP budget.
+    full_opts.max_dp_cells = 0;
 
     return align_gapped_banded(query, subject, dummy_seed, full_opts);
 }

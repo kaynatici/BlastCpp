@@ -80,6 +80,41 @@ struct SeedingOptions {
 /**
  * @brief Backward-compatible helper returning SeedMatch structures.
  */
+/**
+ * @brief Total number of seed hits find_seed_hits() would return, computed
+ * from the index bucket sizes without materialising any hit.
+ */
+[[nodiscard]] uint64_t count_seed_hits(
+    std::span<const uint8_t> query,
+    const WordIndex& index
+);
+
+/**
+ * @brief Number of seed hits falling in each database sequence.
+ *
+ * Runs in O(query k-mers x distinct subjects per bucket x log) time and
+ * O(num_sequences) memory, without materialising any hit.
+ */
+[[nodiscard]] std::vector<uint64_t> count_seed_hits_per_subject(
+    std::span<const uint8_t> query,
+    const Database& db,
+    const WordIndex& index
+);
+
+/**
+ * @brief Like find_seed_hits(), restricted to subjects [subj_begin, subj_end).
+ *
+ * Because hits are sorted by subject first, concatenating the results for
+ * consecutive subject ranges yields exactly the output of find_seed_hits().
+ */
+[[nodiscard]] std::vector<SeedHit> find_seed_hits_in_subjects(
+    std::span<const uint8_t> query,
+    const Database& db,
+    const WordIndex& index,
+    uint32_t subj_begin,
+    uint32_t subj_end
+);
+
 [[nodiscard]] std::vector<SeedMatch> find_seeds(
     std::span<const uint8_t> query,
     const Database& db,

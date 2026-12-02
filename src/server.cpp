@@ -849,6 +849,16 @@ void BlastServer::setup_routes() {
             params.flank = fl;
         }
 
+        if (req_json.contains("gap_trigger")) {
+            const double gt = req_json["gap_trigger"].get<double>();
+            if (!(gt >= 0.0) || gt > 1000.0) {
+                res.status = 400;
+                res.set_content(nlohmann::json{{"error", "Geçersiz gap trigger parametresi (0 ile 1000 bit arasında olmalıdır)"}}.dump(), "application/json; charset=utf-8");
+                return;
+            }
+            params.gap_trigger_bits = gt;
+        }
+
         if (req_json.contains("scoring") && req_json["scoring"].is_object()) {
             const auto& sc = req_json["scoring"];
             if (sc.contains("match")) params.scoring.match = sc["match"].get<int32_t>();

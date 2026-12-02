@@ -113,6 +113,15 @@ void run_parallel(size_t n_items, size_t n_workers, Body&& body) {
     }
 }
 
+// Raw ungapped score corresponding to params.gap_trigger_bits, computed as in
+// NCBI BLAST+ (BlastInitialWordParametersUpdate): (bits * ln 2 + ln K) / lambda
+// with the ungapped parameters, truncated to an integer.
+int64_t gap_trigger_raw_score(const SearchParams& params) {
+    const KarlinParams ungapped = get_karlin_params(params.scoring, AlignmentType::Ungapped);
+    constexpr double ln2 = 0.693147180559945309417;
+    return static_cast<int64_t>((params.gap_trigger_bits * ln2 + std::log(ungapped.K)) / ungapped.lambda);
+}
+
 // Single-strand gapped search given seed query and original query
 std::vector<Hsp> run_strand_search(
     std::span<const uint8_t> seed_query,
@@ -138,108 +147,57 @@ std::vector<Hsp> run_strand_search(
     gapped_opts.max_expansions = params.max_expansions;
     gapped_opts.min_score = 0;
     gapped_opts.max_overlap_fraction = params.max_overlap_fraction;
-
-    // 1. Seed lookup using seed_query (possibly DUST-masked)
-    std::vector<SeedHit> hits = find_seed_hits(seed_query, db, index);
-    if (hits.empty()) {
-        return {};
-    }
+    gapped_opts.max_dp_cells = params.max_dp_cells;
 
     const uint32_t k = index.k();
     const uint32_t eff_w = std::max(params.word_size, k);
-    const size_t num_hits = hits.size();
-    size_t i = 0;
     std::vector<Hsp> ungapped_hsps;
 
-    // 2. Ungapped extension using unmasked orig_query
-    while (i < num_hits) {
-        throw_if_cancelled(stop);
-        const uint32_t current_subj = hits[i].subj_idx;
-        const int32_t current_diag = hits[i].diagonal;
-        size_t j = i + 1;
-        while (j < num_hits &&
-               hits[j].subj_idx == current_subj &&
-               hits[j].diagonal == current_diag) {
-            ++j;
-        }
-
-        const size_t diag_end = j;
-        std::span<const uint8_t> subject = db.sequence(current_subj);
-        uint32_t furthest_q_end = 0;
-
-        if (params.hit_rule == HitRule::SingleHit) {
-            for (size_t idx = i; idx < diag_end; ++idx) {
-                const auto& hit = hits[idx];
-                if (hit.q_pos < furthest_q_end) {
-                    continue;
-                }
-
-                if (eff_w > k) {
-                    if (hit.q_pos + eff_w > orig_query.size() ||
-                        hit.s_pos + eff_w > subject.size()) {
-                        continue;
-                    }
-                    if (!std::equal(orig_query.data() + hit.q_pos,
-                                    orig_query.data() + hit.q_pos + eff_w,
-                                    subject.data() + hit.s_pos)) {
-                        continue;
-                    }
-                }
-
-                auto hsp_opt = extend_seed_ungapped(
-                    orig_query,
-                    subject,
-                    hit.q_pos,
-                    hit.s_pos,
-                    eff_w,
-                    params.scoring,
-                    params.x_drop_ungapped,
-                    strand
-                );
-
-                if (hsp_opt.has_value()) {
-                    hsp_opt->subj_idx = current_subj;
-                    furthest_q_end = std::max(furthest_q_end, static_cast<uint32_t>(hsp_opt->query_end));
-                    ungapped_hsps.push_back(std::move(*hsp_opt));
-                }
+    // 2. Ungapped extension of one sorted batch of seed hits, using the
+    // unmasked orig_query. Batches cover consecutive subject ranges, so
+    // processing them in order is identical to processing all hits at once.
+    auto extend_hits = [&](const std::vector<SeedHit>& hits) {
+        const size_t num_hits = hits.size();
+        size_t i = 0;
+        while (i < num_hits) {
+            throw_if_cancelled(stop);
+            const uint32_t current_subj = hits[i].subj_idx;
+            const int32_t current_diag = hits[i].diagonal;
+            size_t j = i + 1;
+            while (j < num_hits &&
+                   hits[j].subj_idx == current_subj &&
+                   hits[j].diagonal == current_diag) {
+                ++j;
             }
-        } else { // HitRule::TwoHit
-            for (size_t idx = i; idx < diag_end; ++idx) {
-                const auto& h1 = hits[idx];
-                if (h1.q_pos < furthest_q_end) {
-                    continue;
-                }
 
-                if (eff_w > k) {
-                    if (h1.q_pos + eff_w > orig_query.size() ||
-                        h1.s_pos + eff_w > subject.size()) {
+            const size_t diag_end = j;
+            std::span<const uint8_t> subject = db.sequence(current_subj);
+            uint32_t furthest_q_end = 0;
+
+            if (params.hit_rule == HitRule::SingleHit) {
+                for (size_t idx = i; idx < diag_end; ++idx) {
+                    const auto& hit = hits[idx];
+                    if (hit.q_pos < furthest_q_end) {
                         continue;
                     }
-                    if (!std::equal(orig_query.data() + h1.q_pos,
-                                    orig_query.data() + h1.q_pos + eff_w,
-                                    subject.data() + h1.s_pos)) {
-                        continue;
-                    }
-                }
 
-                bool triggered = false;
-                for (size_t k_idx = idx + 1; k_idx < diag_end; ++k_idx) {
-                    const auto& h2 = hits[k_idx];
-                    if (h2.q_pos - h1.q_pos > params.window_a) {
-                        break;
+                    if (eff_w > k) {
+                        if (hit.q_pos + eff_w > orig_query.size() ||
+                            hit.s_pos + eff_w > subject.size()) {
+                            continue;
+                        }
+                        if (!std::equal(orig_query.data() + hit.q_pos,
+                                        orig_query.data() + hit.q_pos + eff_w,
+                                        subject.data() + hit.s_pos)) {
+                            continue;
+                        }
                     }
-                    if (h2.q_pos >= h1.q_pos + eff_w) {
-                        triggered = true;
-                        break;
-                    }
-                }
 
-                if (triggered) {
                     auto hsp_opt = extend_seed_ungapped(
                         orig_query,
                         subject,
-                        h1.q_pos,
-                        h1.s_pos,
+                        hit.q_pos,
+                        hit.s_pos,
                         eff_w,
                         params.scoring,
                         params.x_drop_ungapped,
@@ -252,13 +210,109 @@ std::vector<Hsp> run_strand_search(
                         ungapped_hsps.push_back(std::move(*hsp_opt));
                     }
                 }
-            }
-        }
+            } else { // HitRule::TwoHit
+                for (size_t idx = i; idx < diag_end; ++idx) {
+                    const auto& h1 = hits[idx];
+                    if (h1.q_pos < furthest_q_end) {
+                        continue;
+                    }
 
-        i = diag_end;
+                    if (eff_w > k) {
+                        if (h1.q_pos + eff_w > orig_query.size() ||
+                            h1.s_pos + eff_w > subject.size()) {
+                            continue;
+                        }
+                        if (!std::equal(orig_query.data() + h1.q_pos,
+                                        orig_query.data() + h1.q_pos + eff_w,
+                                        subject.data() + h1.s_pos)) {
+                            continue;
+                        }
+                    }
+
+                    bool triggered = false;
+                    for (size_t k_idx = idx + 1; k_idx < diag_end; ++k_idx) {
+                        const auto& h2 = hits[k_idx];
+                        if (h2.q_pos - h1.q_pos > params.window_a) {
+                            break;
+                        }
+                        if (h2.q_pos >= h1.q_pos + eff_w) {
+                            triggered = true;
+                            break;
+                        }
+                    }
+
+                    if (triggered) {
+                        auto hsp_opt = extend_seed_ungapped(
+                            orig_query,
+                            subject,
+                            h1.q_pos,
+                            h1.s_pos,
+                            eff_w,
+                            params.scoring,
+                            params.x_drop_ungapped,
+                            strand
+                        );
+
+                        if (hsp_opt.has_value()) {
+                            hsp_opt->subj_idx = current_subj;
+                            furthest_q_end = std::max(furthest_q_end, static_cast<uint32_t>(hsp_opt->query_end));
+                            ungapped_hsps.push_back(std::move(*hsp_opt));
+                        }
+                    }
+                }
+            }
+
+            i = diag_end;
+        }
+    };
+
+    // 1. Seed lookup using seed_query (possibly DUST-masked). The hit list is
+    // materialised (16 bytes per hit) only up to params.max_seed_hits at a
+    // time; larger hit sets are processed in batches of whole subjects.
+    const uint64_t total_hits = count_seed_hits(seed_query, index);
+    if (total_hits == 0) {
+        return {};
+    }
+    if (params.max_seed_hits == 0 || total_hits <= params.max_seed_hits) {
+        extend_hits(find_seed_hits(seed_query, db, index));
+    } else {
+        const std::vector<uint64_t> per_subject = count_seed_hits_per_subject(seed_query, db, index);
+        uint32_t batch_begin = 0;
+        uint64_t batch_hits = 0;
+        auto flush = [&](uint32_t batch_end) {
+            if (batch_hits > 0) {
+                throw_if_cancelled(stop);
+                extend_hits(find_seed_hits_in_subjects(seed_query, db, index, batch_begin, batch_end));
+            }
+            batch_begin = batch_end;
+            batch_hits = 0;
+        };
+        for (uint32_t s = 0; s < per_subject.size(); ++s) {
+            if (per_subject[s] > params.max_seed_hits) {
+                throw std::runtime_error(
+                    "Too many seed hits (" + std::to_string(per_subject[s]) + ") on subject '" +
+                    std::string(db.id(s)) + "' (limit " + std::to_string(params.max_seed_hits) +
+                    "). The query is likely low-complexity or repetitive: enable DUST masking or "
+                    "rebuild the database with a max-occurrence limit (makedb --max-occ).");
+            }
+            if (batch_hits + per_subject[s] > params.max_seed_hits) {
+                flush(s);
+            }
+            batch_hits += per_subject[s];
+        }
+        flush(static_cast<uint32_t>(per_subject.size()));
     }
 
-    // 3. Gapped extension on unmasked orig_query
+
+    // 3. Gap trigger: as in NCBI BLAST+, only ungapped HSPs scoring at least
+    // gap_trigger_bits (converted to a raw score with the ungapped
+    // Karlin-Altschul parameters) are passed to gapped extension.
+    if (params.gap_trigger_bits > 0.0) {
+        const int64_t cutoff = gap_trigger_raw_score(params);
+        std::erase_if(ungapped_hsps, [cutoff](const Hsp& h) { return h.score < cutoff; });
+    }
+
+    // 4. Gapped extension on unmasked orig_query
     return extend_hsps_gapped(orig_query, db, ungapped_hsps, gapped_opts, stop);
 }
 
@@ -401,6 +455,7 @@ QueryResult search(
             wide_opts.flank = std::max(params.max_flank, static_cast<int32_t>(q_len));
             wide_opts.max_flank = wide_opts.flank;
             wide_opts.max_expansions = 0;
+            wide_opts.max_dp_cells = params.max_dp_cells;
 
             auto reext = align_gapped_banded(q_span, s_span, seed, wide_opts);
             if (reext.has_value() && reext->score > h.score) {

@@ -56,6 +56,9 @@ struct SearchParams {
     bool dust{true};                                ///< Enable DUST low-complexity masking for seeding (default true)
     size_t max_query_length{10'000'000};            ///< Maximum allowed query sequence length
     double max_overlap_fraction{0.5};               ///< HSP deduplication overlap threshold
+    size_t max_dp_cells{64'000'000};                ///< Band cells per gapped alignment window (1 byte each, 0 = unlimited)
+    uint64_t max_seed_hits{16'000'000};             ///< Seed hits held in memory at once (16 bytes each, 0 = unlimited)
+    double gap_trigger_bits{27.0};                  ///< Min. ungapped bit score to start gapped extension (NCBI blastn default 27, 0 = off)
     size_t num_threads{0};                          ///< Worker thread count (0 = default hardware_concurrency)
     size_t max_threads{32};                         ///< Upper cap on worker threads
     std::optional<uint64_t> db_total_length_override;    ///< Global database length override for multi-volume stats
@@ -93,6 +96,9 @@ struct SearchParams {
         }
         if (max_query_length == 0) {
             throw std::invalid_argument("max_query_length must be at least 1");
+        }
+        if (!(gap_trigger_bits >= 0.0) || gap_trigger_bits > 1000.0) {
+            throw std::invalid_argument("gap_trigger_bits must be in [0, 1000] (got: " + std::to_string(gap_trigger_bits) + ")");
         }
         if (max_overlap_fraction <= 0.0 || max_overlap_fraction > 1.0) {
             throw std::invalid_argument("max_overlap_fraction must be in (0, 1] (got: " + std::to_string(max_overlap_fraction) + ")");
