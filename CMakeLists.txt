@@ -69,8 +69,17 @@ add_library(blastcpp_core
     src/search.cpp
     src/output.cpp
     src/backend.cpp
+    src/blast_json.cpp
+    src/config.cpp
+    src/subprocess.cpp
+    src/backend_local.cpp
+    src/backend_blastplus.cpp
     src/backend_ncbi.cpp
+    src/backend_ncbi_parse.cpp
+    src/database_registry.cpp
+    src/job_manager.cpp
     src/server.cpp
+    src/server_routes.cpp
     src/logger.cpp
 )
 
@@ -127,6 +136,7 @@ if(BUILD_TESTING)
         tests/test_core_leftovers.cpp
         tests/test_server_leftovers.cpp
         tests/test_ncbi_json2_zip.cpp
+        tests/test_blast_json.cpp
         tests/test_seed.cpp
         tests/test_extend.cpp
         tests/test_gapped.cpp

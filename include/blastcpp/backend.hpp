@@ -186,6 +186,9 @@ struct AppConfig {
  */
 [[nodiscard]] std::string format_numeric_arg(double value);
 
+/// Human-readable file size ("512 B", "1.5 KB", "2.0 MB", "1.2 GB").
+[[nodiscard]] std::string format_file_size(uintmax_t bytes);
+
 /**
  * @brief Returns a new random job identifier (RFC 4122 version 4 UUID).
  *

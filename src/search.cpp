@@ -39,10 +39,7 @@ std::string to_string(StrandOption strand_opt) {
     return "both";
 }
 
-namespace {
-
-// Helper to calculate query coverage percent across non-overlapping intervals
-double compute_query_coverage(size_t query_len, const std::vector<Hsp>& hsps) {
+double query_coverage_percent(size_t query_len, const std::vector<Hsp>& hsps) {
     if (query_len == 0 || hsps.empty()) {
         return 0.0;
     }
@@ -72,6 +69,8 @@ double compute_query_coverage(size_t query_len, const std::vector<Hsp>& hsps) {
 
     return (static_cast<double>(covered_bases) * 100.0) / static_cast<double>(query_len);
 }
+
+namespace {
 
 // Runs body(i) for i in [0, n_items) on up to n_workers threads.
 //
@@ -538,7 +537,7 @@ QueryResult search(
         const auto& best_hsp = s_hsps.front();
         const size_t align_len = best_hsp.query_align.has_value() ? best_hsp.query_align->size() : (best_hsp.query_end - best_hsp.query_start);
         hit.percent_identity = (align_len > 0) ? (static_cast<double>(best_hsp.identities) * 100.0 / static_cast<double>(align_len)) : 0.0;
-        hit.query_coverage = compute_query_coverage(q_len, s_hsps);
+        hit.query_coverage = query_coverage_percent(q_len, s_hsps);
         hit.hsps = std::move(s_hsps);
 
         result.hits.push_back(std::move(hit));

@@ -9,6 +9,8 @@
 #include "blastcpp/backend_blastplus.hpp"
 #include "blastcpp/backend_ncbi.hpp"
 #include "blastcpp/logger.hpp"
+#include "blastcpp/database_registry.hpp"
+#include "blastcpp/job_manager.hpp"
 #include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
@@ -26,25 +28,13 @@
 
 namespace httplib {
 class Server;
+class ContentReader;
+struct Request;
+struct Response;
 }
 
 namespace blastcpp {
 
-/**
- * @brief Metadata for a registered database.
- */
-struct DatabaseInfo {
-    std::string name;
-    size_t sequences{0};
-    size_t total_length{0};
-    uint32_t word_size{0};
-    uint64_t disk_bytes{0};
-    size_t num_volumes{1};
-};
-
-/**
- * @brief In-memory registry for pre-indexed BLAST databases.
- */
 /// Maximum accepted HTTP request body; larger requests are rejected with 413
 /// before their body is read.
 inline constexpr size_t kMaxRequestBodyBytes = 5 * 1024 * 1024;
@@ -62,137 +52,6 @@ inline constexpr size_t kMaxRequestBodyBytes = 5 * 1024 * 1024;
     const std::string& forwarded_for,
     const std::vector<std::string>& trusted_proxies
 );
-
-class DatabaseRegistry {
-public:
-    DatabaseRegistry() = default;
-
-    /**
-     * @brief Scans a directory for .bidx files and loads each into memory.
-     */
-    void load_directory(const std::filesystem::path& dir_path);
-
-    /**
-     * @brief Adds or replaces an in-memory database index with a given name.
-     */
-    void add(std::string name, std::shared_ptr<DatabaseIndex> db_idx, uint64_t disk_bytes = 0);
-
-    /**
-     * @brief Retrieves a database index by name (thread-safe).
-     */
-    [[nodiscard]] std::shared_ptr<const DatabaseIndex> get(const std::string& name) const;
-
-    /**
-     * @brief Lists summary information for all registered databases.
-     */
-    [[nodiscard]] std::vector<DatabaseInfo> list() const;
-
-    /**
-     * @brief Checks if a database with the given name exists.
-     */
-    [[nodiscard]] bool contains(const std::string& name) const;
-
-    /**
-     * @brief Returns the number of loaded databases.
-     */
-    [[nodiscard]] size_t size() const;
-
-private:
-    struct Entry {
-        std::shared_ptr<DatabaseIndex> index;
-        uint64_t disk_bytes{0};
-    };
-    mutable std::mutex mutex_;
-    std::unordered_map<std::string, Entry> databases_;
-};
-
-/**
- * @brief Background search job descriptor.
- */
-struct Job {
-    std::string id;
-    std::chrono::system_clock::time_point created_at;
-    std::atomic<JobStatus> status{JobStatus::Queued};
-    std::atomic<int> progress{0}; // 0 - 100
-    std::string stage{"queued"};
-    std::string error_message;
-    double search_time_ms{0.0};
-
-    std::string db_name;
-    std::vector<SeqRecord> query_records;
-    SearchParams params;
-    std::shared_ptr<const DatabaseIndex> db_idx;
-    std::vector<QueryResult> results;
-    std::stop_source stop_source;   ///< Requested by cancel(); observed by the running search
-
-    mutable std::mutex job_mutex;
-};
-
-/**
- * @brief Fixed-size worker thread pool for asynchronous job execution.
- */
-class ThreadPool {
-public:
-    explicit ThreadPool(size_t num_threads = std::thread::hardware_concurrency());
-    ~ThreadPool();
-
-    ThreadPool(const ThreadPool&) = delete;
-    ThreadPool& operator=(const ThreadPool&) = delete;
-
-    /**
-     * @brief Enqueues a callable task.
-     */
-    void enqueue(std::function<void()> task);
-
-    /**
-     * @brief Gracefully shuts down workers and finishes pending tasks.
-     */
-    void stop();
-
-    [[nodiscard]] size_t num_threads() const { return workers_.size(); }
-
-private:
-    std::vector<std::thread> workers_;
-    std::queue<std::function<void()>> tasks_;
-    std::mutex queue_mutex_;
-    std::condition_variable cv_;
-    std::atomic<bool> stopping_{false};
-};
-
-/**
- * @brief Thread-safe in-memory job store and background dispatcher.
- */
-class JobManager {
-public:
-    explicit JobManager(size_t num_threads = std::thread::hardware_concurrency());
-    ~JobManager();
-
-    /**
-     * @brief Submits a new search job to the thread pool.
-     * @return Generated unique job ID.
-     */
-    std::string submit_job(
-        std::string db_name,
-        std::vector<SeqRecord> query_records,
-        SearchParams params,
-        std::shared_ptr<const DatabaseIndex> db_idx
-    );
-
-    /**
-     * @brief Looks up a job by ID. Automatically purges expired jobs.
-     */
-    [[nodiscard]] std::shared_ptr<Job> get_job(const std::string& id);
-
-    /**
-     * @brief Removes jobs that were created longer than max_age ago.
-     */
-    void cleanup_expired(std::chrono::seconds max_age = std::chrono::hours(1));
-
-private:
-    std::mutex mutex_;
-    std::unordered_map<std::string, std::shared_ptr<Job>> jobs_;
-    ThreadPool pool_;
-};
 
 /**
  * @brief HTTP server configuration parameters.
@@ -245,6 +104,18 @@ public:
 
 private:
     void setup_routes();
+
+    // REST endpoint handlers (server_routes.cpp)
+    void handle_list_backends(const httplib::Request& req, httplib::Response& res);
+    void handle_list_databases(const httplib::Request& req, httplib::Response& res);
+    void handle_submit(const httplib::Request& req, httplib::Response& res,
+                       const httplib::ContentReader& content_reader);
+    void handle_job_status(const httplib::Request& req, httplib::Response& res);
+    void handle_cancel(const httplib::Request& req, httplib::Response& res);
+    void handle_result(const httplib::Request& req, httplib::Response& res);
+
+    /// Backend that owns job_id, or nullptr.
+    [[nodiscard]] std::shared_ptr<SearchBackend> find_backend_for_job(const std::string& job_id);
 
     ServerConfig config_;
     AppConfig app_config_;
