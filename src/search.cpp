@@ -305,14 +305,56 @@ std::vector<Hsp> run_strand_search(
 
     // 3. Gap trigger: as in NCBI BLAST+, only ungapped HSPs scoring at least
     // gap_trigger_bits (converted to a raw score with the ungapped
-    // Karlin-Altschul parameters) are passed to gapped extension.
+    // Karlin-Altschul parameters) are passed to gapped extension. The others
+    // are not discarded: like BLAST+, they are reported as ungapped
+    // alignments if they can pass the E-value threshold.
+    std::vector<Hsp> below_trigger;
     if (params.gap_trigger_bits > 0.0) {
         const int64_t cutoff = gap_trigger_raw_score(params);
-        std::erase_if(ungapped_hsps, [cutoff](const Hsp& h) { return h.score < cutoff; });
+        const auto first_below = std::stable_partition(ungapped_hsps.begin(), ungapped_hsps.end(),
+                                                       [cutoff](const Hsp& h) { return h.score >= cutoff; });
+
+        // Most of these are chance word hits; only those that can reach the
+        // E-value threshold are kept (scored as in step 5 of search()).
+        const auto karlin = get_karlin_params(params.scoring, AlignmentType::Gapped);
+        const uint64_t db_len = params.db_total_length_override.value_or(db.total_length());
+        const size_t db_seqs = params.db_num_sequences_override.value_or(db.num_sequences());
+        const auto eff = compute_effective_lengths(orig_query.size(), db_len, db_seqs, karlin);
+        for (auto it = first_below; it != ungapped_hsps.end(); ++it) {
+            if (compute_evalue(it->score, eff.m_eff, eff.n_eff, karlin) <= params.evalue_threshold) {
+                below_trigger.push_back(std::move(*it));
+            }
+        }
+        ungapped_hsps.erase(first_below, ungapped_hsps.end());
     }
 
     // 4. Gapped extension on unmasked orig_query
-    return extend_hsps_gapped(orig_query, db, ungapped_hsps, gapped_opts, stop);
+    auto hsps = extend_hsps_gapped(orig_query, db, ungapped_hsps, gapped_opts, stop);
+
+    // 5. Ungapped HSPs below the trigger, unless they lie inside a gapped
+    // alignment on the same subject, strand and diagonal band.
+    const size_t num_gapped = hsps.size();
+    for (const auto& u : below_trigger) {
+        throw_if_cancelled(stop);
+        const int64_t d_u = static_cast<int64_t>(u.subj_start) - static_cast<int64_t>(u.query_start);
+        const bool contained = std::any_of(hsps.begin(), hsps.begin() + static_cast<std::ptrdiff_t>(num_gapped),
+            [&](const Hsp& g) {
+                const int64_t d_g = static_cast<int64_t>(g.subj_start) - static_cast<int64_t>(g.query_start);
+                return g.subj_idx == u.subj_idx && g.strand == u.strand &&
+                       u.query_start >= g.query_start && u.query_end <= g.query_end &&
+                       u.subj_start >= g.subj_start && u.subj_end <= g.subj_end &&
+                       std::abs(d_u - d_g) <= params.band_width;
+            });
+        if (contained) {
+            continue;
+        }
+        Hsp h = gapless_alignment(orig_query, db.sequence(u.subj_idx), u, params.scoring);
+        h.subj_idx = u.subj_idx;
+        if (h.score > 0) {
+            hsps.push_back(std::move(h));
+        }
+    }
+    return hsps;
 }
 
 } // anonymous namespace

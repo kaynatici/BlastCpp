@@ -150,6 +150,20 @@ void remove_overlapping_hsps(
 );
 
 /**
+ * @brief Gapless alignment of an ungapped HSP's span, with score, identities,
+ * alignment strings, midline and CIGAR filled in.
+ *
+ * Used for seeds too long for the DP budget and for ungapped HSPs below the
+ * gap trigger, which are reported without gapped extension (as in BLAST+).
+ */
+[[nodiscard]] Hsp gapless_alignment(
+    std::span<const uint8_t> query,
+    std::span<const uint8_t> subject,
+    const Hsp& seed,
+    const ScoringScheme& scoring
+);
+
+/**
  * @brief Performs gapped extension on a set of ungapped HSPs against database sequences,
  * filtering and deduplicating overlapping results.
  *

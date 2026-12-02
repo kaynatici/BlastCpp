@@ -155,9 +155,8 @@ enum class WindowOutcome : uint8_t {
     TooLarge,  ///< even the seed span alone exceeds the DP cell budget
 };
 
-// Fills `out` with a gapless alignment of the seed span. Used when the seed
-// is too long for a banded DP within the cell budget; the seed of the
-// gapped stage is an ungapped HSP, so this alignment is exact.
+} // anonymous namespace
+
 Hsp gapless_alignment(
     std::span<const uint8_t> query,
     std::span<const uint8_t> subject,
@@ -190,8 +189,6 @@ Hsp gapless_alignment(
     res.subj_align = std::move(s_aligned);
     return res;
 }
-
-} // anonymous namespace
 
 static std::optional<Hsp> align_gapped_banded_single_window(
     std::span<const uint8_t> query,
