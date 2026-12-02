@@ -56,6 +56,7 @@ find_package(Threads REQUIRED)
 # Core library
 add_library(blastcpp_core
     src/encoding.cpp
+    src/fileutil.cpp
     src/fasta.cpp
     src/dust.cpp
     src/index.cpp
@@ -121,6 +122,7 @@ if(BUILD_TESTING)
         tests/test_server_hardening.cpp
         tests/test_memory_bounds.cpp
         tests/test_core_leftovers.cpp
+        tests/test_server_leftovers.cpp
         tests/test_seed.cpp
         tests/test_extend.cpp
         tests/test_gapped.cpp

@@ -95,7 +95,6 @@ void JsonLogger::rotate_locked() {
 }
 
 void JsonLogger::log(const LogEntry& entry) {
-    if (!config_.enabled) return;
 
     nlohmann::json j;
     j["timestamp"] = entry.timestamp.empty() ? get_iso8601_utc_now() : entry.timestamp;
@@ -116,6 +115,8 @@ void JsonLogger::log(const LogEntry& entry) {
     std::string line = j.dump() + "\n";
 
     std::lock_guard<std::mutex> lock(mutex_);
+    // Checked under the lock: reconfigure() may change config_ concurrently.
+    if (!config_.enabled) return;
     if (!stream_.is_open()) {
         open_stream_locked();
     }
@@ -159,7 +160,7 @@ void JsonLogger::reconfigure(LoggerConfig config) {
     }
 }
 
-const LoggerConfig& JsonLogger::config() const {
+LoggerConfig JsonLogger::config() const {
     std::lock_guard<std::mutex> lock(mutex_);
     return config_;
 }

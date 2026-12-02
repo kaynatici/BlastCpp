@@ -12,6 +12,9 @@ namespace blastcpp {
 
 class ThreadPool;
 
+/// Upper bound on concurrent blastn processes (capacity of the semaphore).
+inline constexpr size_t kMaxBlastnProcesses = 16;
+
 struct BlastPlusConfig {
     std::string blastn_path{"blastn"};
     std::filesystem::path blastdb_dir{"data"};
@@ -96,7 +99,7 @@ private:
 
     mutable std::mutex jobs_mutex_;
     std::unordered_map<std::string, std::shared_ptr<BlastPlusJob>> jobs_;
-    std::unique_ptr<std::counting_semaphore<16>> semaphore_;
+    std::unique_ptr<std::counting_semaphore<kMaxBlastnProcesses>> semaphore_;
     std::unique_ptr<ThreadPool> pool_;
 };
 

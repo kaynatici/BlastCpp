@@ -12,6 +12,7 @@
 #include <random>
 #include <chrono>
 #include <cstdlib>
+#include <cerrno>
 #include <cstring>
 #include <unordered_set>
 #include <charconv>
@@ -35,26 +36,6 @@ namespace blastcpp {
 
 namespace {
 
-std::string generate_uuid_v4() {
-    static thread_local std::random_device rd;
-    static thread_local std::mt19937_64 gen(rd());
-    static thread_local std::uniform_int_distribution<uint64_t> dis;
-
-    uint64_t part1 = dis(gen);
-    uint64_t part2 = dis(gen);
-
-    part1 = (part1 & 0xFFFFFFFFFFFF0FFFULL) | 0x0000000000004000ULL;
-    part2 = (part2 & 0x3FFFFFFFFFFFFFFFULL) | 0x8000000000000000ULL;
-
-    std::ostringstream oss;
-    oss << std::hex << std::setfill('0')
-        << std::setw(8) << static_cast<uint32_t>(part1 >> 32) << "-"
-        << std::setw(4) << static_cast<uint16_t>((part1 >> 16) & 0xFFFF) << "-"
-        << std::setw(4) << static_cast<uint16_t>(part1 & 0xFFFF) << "-"
-        << std::setw(4) << static_cast<uint16_t>(part2 >> 48) << "-"
-        << std::setw(12) << (part2 & 0xFFFFFFFFFFFFULL);
-    return oss.str();
-}
 
 std::string format_file_size(uintmax_t bytes) {
     if (bytes < 1024) {
@@ -548,6 +529,9 @@ AppConfig AppConfig::from_json(const nlohmann::json& j) {
     if (cfg.limits.max_blastn_processes == 0) {
         throw std::runtime_error("max_blastn_processes en az 1 olmalıdır");
     }
+    if (cfg.limits.max_blastn_processes > kMaxBlastnProcesses) {
+        throw std::runtime_error("max_blastn_processes en fazla " + std::to_string(kMaxBlastnProcesses) + " olabilir");
+    }
 
     return cfg;
 }
@@ -570,6 +554,32 @@ AppConfig AppConfig::load_from_file(const std::filesystem::path& config_path) {
     }
 
     return from_json(j);
+}
+
+// ---------------- Job identifiers ----------------
+
+std::string generate_job_id() {
+    static std::mutex rd_mutex;
+    static std::random_device rd;
+    uint64_t part1 = 0;
+    uint64_t part2 = 0;
+    {
+        std::lock_guard<std::mutex> lock(rd_mutex);
+        part1 = (static_cast<uint64_t>(rd()) << 32) | rd();
+        part2 = (static_cast<uint64_t>(rd()) << 32) | rd();
+    }
+
+    part1 = (part1 & 0xFFFFFFFFFFFF0FFFULL) | 0x0000000000004000ULL; // version 4
+    part2 = (part2 & 0x3FFFFFFFFFFFFFFFULL) | 0x8000000000000000ULL; // RFC 4122 variant
+
+    std::ostringstream oss;
+    oss << std::hex << std::setfill('0')
+        << std::setw(8) << static_cast<uint32_t>(part1 >> 32) << "-"
+        << std::setw(4) << static_cast<uint16_t>((part1 >> 16) & 0xFFFF) << "-"
+        << std::setw(4) << static_cast<uint16_t>(part1 & 0xFFFF) << "-"
+        << std::setw(4) << static_cast<uint16_t>(part2 >> 48) << "-"
+        << std::setw(12) << (part2 & 0xFFFFFFFFFFFFULL);
+    return oss.str();
 }
 
 // ---------------- Argument formatting ----------------
@@ -761,8 +771,12 @@ void LocalEngineBackend::cancel(const JobHandle& handle) {
 
 BlastPlusBackend::BlastPlusBackend(BlastPlusConfig config)
     : config_(std::move(config)),
-      semaphore_(std::make_unique<std::counting_semaphore<16>>(config_.max_concurrent_processes > 0 ? static_cast<ptrdiff_t>(config_.max_concurrent_processes) : 2)),
-      pool_(std::make_unique<ThreadPool>(config_.max_concurrent_processes > 0 ? config_.max_concurrent_processes : 2)) {
+      // counting_semaphore<N> must not be constructed with more than N
+      // permits; clamp so a large configured value cannot cause UB.
+      semaphore_(std::make_unique<std::counting_semaphore<kMaxBlastnProcesses>>(static_cast<ptrdiff_t>(
+          std::clamp<size_t>(config_.max_concurrent_processes > 0 ? config_.max_concurrent_processes : 2, 1, kMaxBlastnProcesses)))),
+      pool_(std::make_unique<ThreadPool>(
+          std::clamp<size_t>(config_.max_concurrent_processes > 0 ? config_.max_concurrent_processes : 2, 1, kMaxBlastnProcesses))) {
     check_availability();
 }
 
@@ -923,7 +937,7 @@ JobHandle BlastPlusBackend::submit(
     validate_parameters(params, "blastn");
 
     auto job = std::make_shared<BlastPlusJob>();
-    job->id = generate_uuid_v4();
+    job->id = generate_job_id();
     job->created_at = std::chrono::system_clock::now();
     job->status.store(JobStatus::Queued);
     job->progress.store(0);
@@ -949,7 +963,7 @@ JobHandle BlastPlusBackend::submit(
 void BlastPlusBackend::process_job(std::shared_ptr<BlastPlusJob> job) {
     semaphore_->acquire();
     struct SemaphoreGuard {
-        std::counting_semaphore<16>& sem;
+        std::counting_semaphore<kMaxBlastnProcesses>& sem;
         ~SemaphoreGuard() { sem.release(); }
     } sem_guard{*semaphore_};
 
@@ -969,9 +983,33 @@ void BlastPlusBackend::process_job(std::shared_ptr<BlastPlusJob> job) {
     TempFileGuard file_guard(temp_query_path);
 
     try {
-        write_fasta_file(job->query_records, temp_query_path);
 #ifndef _WIN32
-        chmod(temp_query_path.c_str(), S_IRUSR | S_IWUSR);
+        // Create the file exclusively with owner-only permissions from the
+        // start (it was previously created with default permissions and only
+        // restricted after writing), and never follow a planted symlink.
+        std::ostringstream fasta;
+        write_fasta(job->query_records, fasta);
+        const std::string content = fasta.str();
+        const int fd = ::open(temp_query_path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, S_IRUSR | S_IWUSR);
+        if (fd < 0) {
+            throw std::runtime_error(std::strerror(errno));
+        }
+        size_t written = 0;
+        while (written < content.size()) {
+            const ssize_t n = ::write(fd, content.data() + written, content.size() - written);
+            if (n < 0) {
+                if (errno == EINTR) continue;
+                const int err = errno;
+                ::close(fd);
+                throw std::runtime_error(std::strerror(err));
+            }
+            written += static_cast<size_t>(n);
+        }
+        if (::close(fd) != 0) {
+            throw std::runtime_error(std::strerror(errno));
+        }
+#else
+        write_fasta_file(job->query_records, temp_query_path);
 #endif
     } catch (const std::exception& e) {
         std::lock_guard<std::mutex> lk(job->job_mutex);
