@@ -439,7 +439,10 @@ TEST_CASE("Server: Concurrent submission of 8 jobs all succeed", "[server]") {
     server.stop();
 }
 
-TEST_CASE("Server: Custom word_size dynamic indexing and search", "[server]") {
+TEST_CASE("Server: word_size below the database word size is rejected", "[server]") {
+    // There is no dynamic re-indexing: seeds always come from the database
+    // index. A smaller word size used to be raised to the index's k silently
+    // (and this test only passed because the 7 bp query then had no seeds).
     ServerConfig config;
     config.host = "127.0.0.1";
     config.port = 0;
@@ -457,46 +460,26 @@ TEST_CASE("Server: Custom word_size dynamic indexing and search", "[server]") {
     cli.set_connection_timeout(5, 0);
     cli.set_read_timeout(5, 0);
 
-    // Query with short seed (k=7) that requires dynamic index
     json req_body = {
         {"query", ">query_short\nGATTACA"},
         {"db", "test_db_k11"},
         {"word_size", 7},
         {"evalue", 100.0}
     };
-
     auto post_res = cli.Post("/api/blast", req_body.dump(), "application/json");
     REQUIRE(post_res != nullptr);
-    CHECK(post_res->status == 200);
+    CHECK(post_res->status == 400);
+    const std::string err = json::parse(post_res->body)["error"];
+    CHECK(err.find("Kelime boyutu (7)") != std::string::npos);
+    CHECK(err.find("(11)") != std::string::npos);
 
-    auto post_json = json::parse(post_res->body);
-    REQUIRE(post_json.contains("job_id"));
-    std::string job_id = post_json["job_id"];
-
-    bool done = false;
-    bool req_ok = true;
-    for (int retry = 0; retry < 50; ++retry) {
-        auto job_res = cli.Get("/api/jobs/" + job_id);
-        if (!job_res) {
-            req_ok = false;
-            break;
-        }
-        auto job_json = json::parse(job_res->body);
-        if (job_json["status"] == "done") {
-            done = true;
-            break;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
-    }
-    CHECK(req_ok);
-    REQUIRE(done);
-
-    auto res_res = cli.Get("/api/jobs/" + job_id + "/result?format=json");
-    REQUIRE(res_res != nullptr);
-    CHECK(res_res->status == 200);
-
-    auto res_json = json::parse(res_res->body);
-    CHECK(res_json.contains("queries"));
+    // A word size at or above the database's k is accepted.
+    req_body["word_size"] = 12;
+    req_body["query"] = ">q\nGATTACAGATTACAGATTACA";
+    auto ok_res = cli.Post("/api/blast", req_body.dump(), "application/json");
+    REQUIRE(ok_res != nullptr);
+    CHECK(ok_res->status == 200);
+    CHECK(json::parse(ok_res->body).contains("job_id"));
 
     server.stop();
 }

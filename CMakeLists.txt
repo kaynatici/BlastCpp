@@ -120,6 +120,7 @@ if(BUILD_TESTING)
         tests/test_output_correctness.cpp
         tests/test_server_hardening.cpp
         tests/test_memory_bounds.cpp
+        tests/test_core_leftovers.cpp
         tests/test_seed.cpp
         tests/test_extend.cpp
         tests/test_gapped.cpp
@@ -138,6 +139,10 @@ if(BUILD_TESTING)
         blastcpp_warnings
         Catch2::Catch2WithMain
     )
+
+    # Lets tests drive the CLI end to end.
+    add_dependencies(blastcpp_tests blastcpp)
+    target_compile_definitions(blastcpp_tests PRIVATE BLASTCPP_CLI_PATH="$<TARGET_FILE:blastcpp>")
 
     include(CTest)
     include(Catch)

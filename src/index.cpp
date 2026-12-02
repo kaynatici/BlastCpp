@@ -5,6 +5,7 @@
 #include <cstring>
 #include <algorithm>
 #include <type_traits>
+#include <atomic>
 #include <optional>
 #include <string>
 #include <sys/mman.h>
@@ -226,6 +227,38 @@ void validate_bidx_header(const BidxHeader& h) {
     }
 }
 
+// Writes a file through a temporary sibling that is renamed over `path` once
+// complete and flushed. Readers that memory-mapped the previous file keep a
+// valid mapping (the old inode is never truncated), and a failed write
+// (e.g. disk full) leaves the previous file untouched.
+template <typename Writer>
+void write_file_atomically(const std::filesystem::path& path, Writer&& write) {
+    static std::atomic<uint64_t> counter{0};
+    std::filesystem::path tmp = path;
+    tmp += ".tmp." + std::to_string(::getpid()) + "." + std::to_string(counter.fetch_add(1));
+
+    try {
+        std::ofstream os(tmp, std::ios::binary | std::ios::trunc);
+        if (!os) {
+            throw std::runtime_error("Failed to open file for writing: " + path.string());
+        }
+        write(os);
+        os.flush();
+        if (!os) {
+            throw std::runtime_error("Failed to write file: " + path.string());
+        }
+        os.close();
+        if (!os) {
+            throw std::runtime_error("Failed to write file: " + path.string());
+        }
+        std::filesystem::rename(tmp, path);
+    } catch (...) {
+        std::error_code ec;
+        std::filesystem::remove(tmp, ec);
+        throw;
+    }
+}
+
 std::filesystem::path resolve_load_path(const std::filesystem::path& path_or_prefix) {
     if (std::filesystem::exists(path_or_prefix) && !std::filesystem::is_directory(path_or_prefix)) {
         return path_or_prefix;
@@ -389,6 +422,9 @@ Database::Database(Database&& other) noexcept
     if (!mmap_handle_) {
         sync_views();
     }
+    // Leave the source empty: its views would otherwise still point into the
+    // buffers this object now owns.
+    other.clear();
 }
 
 Database& Database::operator=(Database&& other) noexcept {
@@ -407,6 +443,7 @@ Database& Database::operator=(Database&& other) noexcept {
         if (!mmap_handle_) {
             sync_views();
         }
+        other.clear();
     }
     return *this;
 }
@@ -660,11 +697,7 @@ void Database::load(std::istream& is) {
 }
 
 void Database::save(const std::filesystem::path& path) const {
-    std::ofstream out(path, std::ios::binary);
-    if (!out) {
-        throw std::runtime_error("Failed to open file for writing: " + path.string());
-    }
-    save(out);
+    write_file_atomically(path, [this](std::ostream& os) { save(os); });
 }
 
 Database Database::load(const std::filesystem::path& path) {
@@ -749,6 +782,7 @@ WordIndex::WordIndex(WordIndex&& other) noexcept
     if (!mmap_handle_) {
         sync_views();
     }
+    other.clear();
 }
 
 WordIndex& WordIndex::operator=(WordIndex&& other) noexcept {
@@ -763,6 +797,7 @@ WordIndex& WordIndex::operator=(WordIndex&& other) noexcept {
         if (!mmap_handle_) {
             sync_views();
         }
+        other.clear();
     }
     return *this;
 }
@@ -955,11 +990,7 @@ void WordIndex::load(std::istream& is) {
 }
 
 void WordIndex::save(const std::filesystem::path& path) const {
-    std::ofstream out(path, std::ios::binary);
-    if (!out) {
-        throw std::runtime_error("Failed to open file for writing: " + path.string());
-    }
-    save(out);
+    write_file_atomically(path, [this](std::ostream& os) { save(os); });
 }
 
 WordIndex WordIndex::load(const std::filesystem::path& path) {
@@ -1036,19 +1067,17 @@ std::optional<DatabaseAlias> read_database_alias(const std::filesystem::path& pa
 }
 
 void write_database_alias(const std::filesystem::path& alias_path, const DatabaseAlias& alias) {
-    std::ofstream out(alias_path);
-    if (!out) {
-        throw std::runtime_error("Failed to write database alias file: " + alias_path.string());
-    }
-    out << "# Alias file created by blastcpp makedb\n";
-    out << "TITLE " << alias.title << "\n";
-    out << "DBLIST";
-    for (const auto& p : alias.volume_paths) {
-        out << " " << p.filename().string();
-    }
-    out << "\n";
-    out << "NSEQ " << alias.num_sequences << "\n";
-    out << "LENGTH " << alias.total_length << "\n";
+    write_file_atomically(alias_path, [&alias](std::ostream& out) {
+        out << "# Alias file created by blastcpp makedb\n";
+        out << "TITLE " << alias.title << "\n";
+        out << "DBLIST";
+        for (const auto& p : alias.volume_paths) {
+            out << " " << p.filename().string();
+        }
+        out << "\n";
+        out << "NSEQ " << alias.num_sequences << "\n";
+        out << "LENGTH " << alias.total_length << "\n";
+    });
 }
 
 // -----------------------------------------------------------------------------
@@ -1292,12 +1321,8 @@ void DatabaseIndex::load(std::istream& is) {
 }
 
 void DatabaseIndex::save(const std::filesystem::path& path_or_prefix) const {
-    std::filesystem::path out = resolve_save_path(path_or_prefix);
-    std::ofstream os(out, std::ios::binary);
-    if (!os) {
-        throw std::runtime_error("Failed to open file for writing: " + out.string());
-    }
-    save(os);
+    const std::filesystem::path out = resolve_save_path(path_or_prefix);
+    write_file_atomically(out, [this](std::ostream& os) { save(os); });
 }
 
 DatabaseIndex DatabaseIndex::load_mmap(const std::filesystem::path& path_or_prefix) {
@@ -1393,7 +1418,16 @@ DatabaseIndex DatabaseIndex::load(const std::filesystem::path& path_or_prefix, b
         for (const auto& vp : alias_opt->volume_paths) {
             vols.push_back(DatabaseIndex::load(vp, use_mmap));
         }
-        return DatabaseIndex(std::move(vols), alias_opt->total_length, alias_opt->num_sequences);
+        // Use the totals of the volumes actually loaded. The alias file's
+        // LENGTH/NSEQ lines are optional and may be stale; a missing LENGTH
+        // used to make every E-value 0.
+        uint64_t total_length = 0;
+        size_t num_sequences = 0;
+        for (const auto& v : vols) {
+            total_length += v.total_length();
+            num_sequences += v.num_sequences();
+        }
+        return DatabaseIndex(std::move(vols), total_length, num_sequences);
     }
 
     std::filesystem::path bidx_path = resolve_load_path(path_or_prefix);
