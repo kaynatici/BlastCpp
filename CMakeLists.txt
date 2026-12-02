@@ -15,7 +15,11 @@ add_library(blastcpp_warnings INTERFACE)
 if(MSVC)
     target_compile_options(blastcpp_warnings INTERFACE /W4 /WX /permissive-)
 else()
-    target_compile_options(blastcpp_warnings INTERFACE -Wall -Wextra -Wpedantic -Werror -Wno-maybe-uninitialized)
+    target_compile_options(blastcpp_warnings INTERFACE -Wall -Wextra -Wpedantic -Werror)
+    # -Wmaybe-uninitialized is GCC-only; Clang rejects it under -Werror.
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        target_compile_options(blastcpp_warnings INTERFACE -Wno-maybe-uninitialized)
+    endif()
 endif()
 
 # Dependencies
