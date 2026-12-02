@@ -5,6 +5,8 @@
 #include <cstring>
 #include <algorithm>
 #include <type_traits>
+#include <optional>
+#include <string>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <fcntl.h>
@@ -18,6 +20,8 @@ constexpr char MAGIC_DB[8] = {'B', 'L', 'S', 'T', 'D', 'B', '0', '1'};
 constexpr char MAGIC_SEQ[8] = {'B', 'L', 'S', 'T', 'S', 'E', 'Q', '1'};
 constexpr char MAGIC_IDX[8] = {'B', 'L', 'S', 'T', 'I', 'D', 'X', '1'};
 constexpr uint32_t FORMAT_VERSION = 1;
+
+void require_stream_bytes(std::istream& is, uint64_t needed, const char* what);
 
 template <typename T>
 void write_val(std::ostream& os, const T& val) {
@@ -64,6 +68,7 @@ void write_str(std::ostream& os, std::string_view s) {
 std::string read_str(std::istream& is) {
     uint32_t len = 0;
     read_val(is, len);
+    require_stream_bytes(is, len, "string field");
     std::string s(len, '\0');
     if (len > 0) {
         is.read(s.data(), static_cast<std::streamsize>(len));
@@ -72,6 +77,153 @@ std::string read_str(std::istream& is) {
         }
     }
     return s;
+}
+
+[[noreturn]] void throw_corrupted(const std::string& what) {
+    throw std::runtime_error("Corrupted database index file: " + what);
+}
+
+// Number of bytes left between the current read position and the end of a
+// seekable stream, or std::nullopt for non-seekable streams. Used to reject
+// header-declared sizes before allocating buffers for them.
+std::optional<uint64_t> stream_remaining(std::istream& is) {
+    const auto cur = is.tellg();
+    if (cur < 0) {
+        is.clear();
+        return std::nullopt;
+    }
+    is.seekg(0, std::ios::end);
+    const auto end = is.tellg();
+    is.seekg(cur);
+    if (end < 0 || !is) {
+        is.clear();
+        is.seekg(cur);
+        return std::nullopt;
+    }
+    return static_cast<uint64_t>(end - cur);
+}
+
+void require_stream_bytes(std::istream& is, uint64_t needed, const char* what) {
+    const auto remaining = stream_remaining(is);
+    if (remaining && needed > *remaining) {
+        throw_corrupted(std::string(what) + " exceeds file size");
+    }
+}
+
+// Every sequence [start, start + len) must lie inside the concatenated data
+// buffer, otherwise Database::sequence() would hand out an out-of-bounds span.
+void validate_sequence_layout(
+    std::span<const uint32_t> starts,
+    std::span<const uint32_t> lengths,
+    uint64_t total_len
+) {
+    if (starts.size() != lengths.size()) {
+        throw_corrupted("sequence table size mismatch");
+    }
+    for (size_t i = 0; i < starts.size(); ++i) {
+        if (static_cast<uint64_t>(starts[i]) + lengths[i] > total_len) {
+            throw_corrupted("sequence " + std::to_string(i) + " extends past end of sequence data");
+        }
+    }
+}
+
+// CSR invariants required by WordIndex::lookup(): one offset per bucket plus a
+// sentinel, offsets non-decreasing from 0 to num_positions, and (when known)
+// every stored position inside the sequence data.
+void validate_word_index(
+    uint32_t k,
+    std::span<const uint32_t> offsets,
+    std::span<const uint32_t> positions,
+    std::optional<uint64_t> total_len
+) {
+    const uint64_t expected_buckets = 1ULL << (2 * k);
+    if (offsets.size() != expected_buckets + 1) {
+        throw_corrupted("k-mer offset table size does not match word size");
+    }
+    if (offsets.front() != 0) {
+        throw_corrupted("k-mer offset table does not start at 0");
+    }
+    for (size_t b = 1; b < offsets.size(); ++b) {
+        if (offsets[b] < offsets[b - 1]) {
+            throw_corrupted("k-mer offset table is not monotonic");
+        }
+    }
+    if (offsets.back() != positions.size()) {
+        throw_corrupted("k-mer offset table does not match position count");
+    }
+    if (total_len) {
+        for (uint32_t pos : positions) {
+            if (pos >= *total_len) {
+                throw_corrupted("k-mer position out of range");
+            }
+        }
+    }
+}
+
+// Bounds-checked sequential reader over a memory-mapped file.
+class ByteCursor {
+public:
+    ByteCursor(const uint8_t* base, size_t size) : base_(base), size_(size) {}
+
+    void require(uint64_t n, const char* what) const {
+        if (n > size_ - offset_) {
+            throw_corrupted(std::string(what) + " exceeds file size");
+        }
+    }
+
+    template <typename T>
+    T read(const char* what) {
+        static_assert(std::is_trivially_copyable_v<T>);
+        require(sizeof(T), what);
+        T val;
+        std::memcpy(&val, base_ + offset_, sizeof(T));
+        offset_ += sizeof(T);
+        return val;
+    }
+
+    const uint8_t* take(uint64_t n, const char* what) {
+        require(n, what);
+        const uint8_t* p = base_ + offset_;
+        offset_ += static_cast<size_t>(n);
+        return p;
+    }
+
+    [[nodiscard]] size_t offset() const noexcept { return offset_; }
+    [[nodiscard]] size_t remaining() const noexcept { return size_ - offset_; }
+
+private:
+    const uint8_t* base_;
+    size_t size_;
+    size_t offset_{0};
+};
+
+// Fixed 48-byte header of a unified .bidx file.
+struct BidxHeader {
+    uint32_t version{0};
+    uint32_t k{0};
+    uint32_t max_occ{0};
+    uint32_t num_seq{0};
+    uint64_t total_len{0};
+    uint64_t num_pos{0};
+    uint64_t num_buckets{0};
+};
+
+void validate_bidx_header(const BidxHeader& h) {
+    if (h.version != FORMAT_VERSION) {
+        throw std::runtime_error("Unsupported database format version: " + std::to_string(h.version));
+    }
+    if (h.k < WordIndex::MIN_K || h.k > WordIndex::MAX_K) {
+        throw std::runtime_error("Invalid k-mer size in database index file: " + std::to_string(h.k));
+    }
+    if (h.total_len > 0xFFFFFFFFULL) {
+        throw std::runtime_error("Database total length in file exceeds 4 GB limit");
+    }
+    if (h.num_buckets != (1ULL << (2 * h.k))) {
+        throw_corrupted("k-mer bucket count does not match word size");
+    }
+    if (h.num_pos > h.total_len) {
+        throw_corrupted("k-mer position count exceeds sequence length");
+    }
 }
 
 std::filesystem::path resolve_load_path(const std::filesystem::path& path_or_prefix) {
@@ -475,22 +627,35 @@ void Database::load(std::istream& is) {
         throw std::runtime_error("Database total length in file exceeds 4 GB limit");
     }
 
-    mmap_handle_.reset();
-    owned_seq_start_.resize(num_seq);
-    owned_seq_len_.resize(num_seq);
-    owned_seq_ids_.resize(num_seq);
-    owned_seq_descs_.resize(num_seq);
-    owned_data_.resize(static_cast<size_t>(total_len));
+    // Lower bound on bytes still to read: two uint32 tables, two length
+    // prefixes per record, and the sequence data.
+    require_stream_bytes(is, static_cast<uint64_t>(num_seq) * 16 + total_len, "sequence section");
 
-    read_span<uint32_t>(is, owned_seq_start_);
-    read_span<uint32_t>(is, owned_seq_len_);
+    // Read into locals and commit only after validation, so a corrupted file
+    // never leaves *this with views into reallocated or inconsistent buffers.
+    std::vector<uint32_t> seq_start(num_seq);
+    std::vector<uint32_t> seq_len(num_seq);
+    std::vector<std::string> seq_ids(num_seq);
+    std::vector<std::string> seq_descs(num_seq);
+    std::vector<uint8_t> data(static_cast<size_t>(total_len));
+
+    read_span<uint32_t>(is, seq_start);
+    read_span<uint32_t>(is, seq_len);
 
     for (size_t i = 0; i < num_seq; ++i) {
-        owned_seq_ids_[i] = read_str(is);
-        owned_seq_descs_[i] = read_str(is);
+        seq_ids[i] = read_str(is);
+        seq_descs[i] = read_str(is);
     }
 
-    read_span<uint8_t>(is, owned_data_);
+    read_span<uint8_t>(is, data);
+    validate_sequence_layout(seq_start, seq_len, total_len);
+
+    mmap_handle_.reset();
+    owned_seq_start_ = std::move(seq_start);
+    owned_seq_len_ = std::move(seq_len);
+    owned_seq_ids_ = std::move(seq_ids);
+    owned_seq_descs_ = std::move(seq_descs);
+    owned_data_ = std::move(data);
     sync_views();
 }
 
@@ -756,31 +921,37 @@ void WordIndex::load(std::istream& is) {
         throw std::runtime_error("Unsupported index format version: " + std::to_string(version));
     }
 
-    read_val(is, k_);
-    if (k_ < MIN_K || k_ > MAX_K) {
-        throw std::runtime_error("Invalid k-mer size in index file: " + std::to_string(k_));
+    uint32_t k = 0;
+    read_val(is, k);
+    if (k < MIN_K || k > MAX_K) {
+        throw std::runtime_error("Invalid k-mer size in index file: " + std::to_string(k));
     }
 
-    read_val(is, max_occ_);
+    uint32_t max_occ = 0;
+    read_val(is, max_occ);
     uint64_t num_pos = 0;
     read_val(is, num_pos);
     uint64_t num_buckets = 0;
     read_val(is, num_buckets);
 
-    mmap_handle_.reset();
-
-    const uint64_t expected_buckets = 1ULL << (2 * k_);
+    const uint64_t expected_buckets = 1ULL << (2 * k);
     if (num_buckets != expected_buckets) {
         throw std::runtime_error("Index bucket count mismatch in file");
     }
 
-    owned_offsets_.resize(static_cast<size_t>(expected_buckets + 1));
-    owned_positions_.resize(static_cast<size_t>(num_pos));
+    if (num_pos > 0xFFFFFFFFULL) {
+        throw_corrupted("k-mer position count exceeds 32-bit limit");
+    }
+    require_stream_bytes(is, (expected_buckets + 1 + num_pos) * sizeof(uint32_t), "k-mer index section");
 
-    read_span<uint32_t>(is, owned_offsets_);
-    read_span<uint32_t>(is, owned_positions_);
+    std::vector<uint32_t> offsets(static_cast<size_t>(expected_buckets + 1));
+    std::vector<uint32_t> positions(static_cast<size_t>(num_pos));
 
-    sync_views();
+    read_span<uint32_t>(is, offsets);
+    read_span<uint32_t>(is, positions);
+
+    validate_word_index(k, offsets, positions, std::nullopt);
+    set_owned(k, max_occ, std::move(offsets), std::move(positions));
 }
 
 void WordIndex::save(const std::filesystem::path& path) const {
@@ -1050,52 +1221,59 @@ void DatabaseIndex::load(std::istream& is) {
         throw std::runtime_error("Invalid database file format: magic number mismatch");
     }
 
-    uint32_t version = 0;
-    read_val(is, version);
-    if (version != FORMAT_VERSION) {
-        throw std::runtime_error("Unsupported database format version: " + std::to_string(version));
-    }
+    BidxHeader h;
+    read_val(is, h.version);
+    read_val(is, h.k);
+    read_val(is, h.max_occ);
+    read_val(is, h.num_seq);
+    read_val(is, h.total_len);
+    read_val(is, h.num_pos);
+    read_val(is, h.num_buckets);
+    validate_bidx_header(h);
 
-    uint32_t k = 0;
-    read_val(is, k);
-    if (k < WordIndex::MIN_K || k > WordIndex::MAX_K) {
-        throw std::runtime_error("Invalid k-mer size in database index file: " + std::to_string(k));
-    }
+    const uint64_t index_bytes = (h.num_buckets + 1 + h.num_pos) * sizeof(uint32_t);
+    require_stream_bytes(is, static_cast<uint64_t>(h.num_seq) * 16 + h.total_len + index_bytes,
+                         "database sections");
 
-    uint32_t max_occ = 0;
-    read_val(is, max_occ);
-    uint32_t num_seq = 0;
-    read_val(is, num_seq);
-    uint64_t total_len = 0;
-    read_val(is, total_len);
-    uint64_t num_pos = 0;
-    read_val(is, num_pos);
-    uint64_t num_buckets = 0;
-    read_val(is, num_buckets);
-
-    if (total_len > 0xFFFFFFFFULL) {
-        throw std::runtime_error("Database total length in file exceeds 4 GB limit");
-    }
-
-    std::vector<uint32_t> seq_start(num_seq);
-    std::vector<uint32_t> seq_len(num_seq);
-    std::vector<std::string> seq_ids(num_seq);
-    std::vector<std::string> seq_descs(num_seq);
-    std::vector<uint8_t> data(static_cast<size_t>(total_len));
+    std::vector<uint32_t> seq_start(h.num_seq);
+    std::vector<uint32_t> seq_len(h.num_seq);
+    std::vector<std::string> seq_ids(h.num_seq);
+    std::vector<std::string> seq_descs(h.num_seq);
+    std::vector<uint8_t> data(static_cast<size_t>(h.total_len));
 
     read_span<uint32_t>(is, seq_start);
     read_span<uint32_t>(is, seq_len);
 
-    for (size_t i = 0; i < num_seq; ++i) {
+    for (size_t i = 0; i < h.num_seq; ++i) {
         seq_ids[i] = read_str(is);
         seq_descs[i] = read_str(is);
     }
 
     read_span<uint8_t>(is, data);
+    validate_sequence_layout(seq_start, seq_len, h.total_len);
+
+    // save() pads the stream to a 4-byte boundary before the k-mer index so
+    // that it can be memory-mapped. Skip that padding when it is present.
+    const auto pos = is.tellg();
+    if (pos >= 0 && static_cast<uint64_t>(pos) % sizeof(uint32_t) != 0) {
+        const uint64_t pad = sizeof(uint32_t) - static_cast<uint64_t>(pos) % sizeof(uint32_t);
+        const auto remaining = stream_remaining(is);
+        if (remaining && *remaining >= pad + index_bytes) {
+            is.seekg(static_cast<std::streamoff>(pad), std::ios::cur);
+        }
+    } else if (pos < 0) {
+        is.clear();
+    }
+
+    std::vector<uint32_t> offsets(static_cast<size_t>(h.num_buckets + 1));
+    std::vector<uint32_t> positions(static_cast<size_t>(h.num_pos));
+    read_span<uint32_t>(is, offsets);
+    read_span<uint32_t>(is, positions);
+    validate_word_index(h.k, offsets, positions, h.total_len);
 
     std::vector<SeqRecord> records;
-    records.reserve(num_seq);
-    for (size_t i = 0; i < num_seq; ++i) {
+    records.reserve(h.num_seq);
+    for (size_t i = 0; i < h.num_seq; ++i) {
         SeqRecord rec;
         rec.id = std::move(seq_ids[i]);
         rec.description = std::move(seq_descs[i]);
@@ -1103,15 +1281,14 @@ void DatabaseIndex::load(std::istream& is) {
         records.push_back(std::move(rec));
     }
 
-    db_ = Database(std::move(records));
-
     WordIndex idx;
-    std::vector<uint32_t> offsets(static_cast<size_t>(num_buckets + 1));
-    std::vector<uint32_t> positions(static_cast<size_t>(num_pos));
-    read_span<uint32_t>(is, offsets);
-    read_span<uint32_t>(is, positions);
-    idx.set_owned(k, max_occ, std::move(offsets), std::move(positions));
+    idx.set_owned(h.k, h.max_occ, std::move(offsets), std::move(positions));
+
+    db_ = Database(std::move(records));
     index_ = std::move(idx);
+    volumes_.clear();
+    multi_total_length_ = 0;
+    multi_num_sequences_ = 0;
 }
 
 void DatabaseIndex::save(const std::filesystem::path& path_or_prefix) const {
@@ -1126,91 +1303,84 @@ void DatabaseIndex::save(const std::filesystem::path& path_or_prefix) const {
 DatabaseIndex DatabaseIndex::load_mmap(const std::filesystem::path& path_or_prefix) {
     std::filesystem::path bidx_path = resolve_load_path(path_or_prefix);
     auto handle = std::make_shared<MmapHandle>(bidx_path);
-    const uint8_t* ptr = handle->data();
-    const size_t total_file_size = handle->size();
+    ByteCursor cur(handle->data(), handle->size());
 
-    if (total_file_size < 48) {
-        throw std::runtime_error("Corrupted database index file: size too small");
-    }
-
-    if (std::memcmp(ptr, MAGIC_DB, 8) != 0) {
+    const uint8_t* magic = cur.take(8, "header");
+    if (std::memcmp(magic, MAGIC_DB, 8) != 0) {
         throw std::runtime_error("Invalid database file format: magic number mismatch");
     }
 
-    size_t offset = 8;
-    uint32_t version = *reinterpret_cast<const uint32_t*>(ptr + offset); offset += 4;
-    if (version != FORMAT_VERSION) {
-        throw std::runtime_error("Unsupported database format version: " + std::to_string(version));
-    }
+    BidxHeader h;
+    h.version = cur.read<uint32_t>("header");
+    h.k = cur.read<uint32_t>("header");
+    h.max_occ = cur.read<uint32_t>("header");
+    h.num_seq = cur.read<uint32_t>("header");
+    h.total_len = cur.read<uint64_t>("header");
+    h.num_pos = cur.read<uint64_t>("header");
+    h.num_buckets = cur.read<uint64_t>("header");
+    validate_bidx_header(h);
 
-    uint32_t k = *reinterpret_cast<const uint32_t*>(ptr + offset); offset += 4;
-    uint32_t max_occ = *reinterpret_cast<const uint32_t*>(ptr + offset); offset += 4;
-    uint32_t num_seq = *reinterpret_cast<const uint32_t*>(ptr + offset); offset += 4;
-    uint64_t total_len = *reinterpret_cast<const uint64_t*>(ptr + offset); offset += 8;
-    uint64_t num_pos = *reinterpret_cast<const uint64_t*>(ptr + offset); offset += 8;
-    uint64_t num_buckets = *reinterpret_cast<const uint64_t*>(ptr + offset); offset += 8;
-
-    if (offset != 48) {
-        throw std::runtime_error("Internal header offset mismatch");
-    }
-
-    std::span<const uint32_t> seq_start_span(reinterpret_cast<const uint32_t*>(ptr + offset), num_seq);
-    offset += num_seq * sizeof(uint32_t);
-
-    std::span<const uint32_t> seq_len_span(reinterpret_cast<const uint32_t*>(ptr + offset), num_seq);
-    offset += num_seq * sizeof(uint32_t);
+    // The header is 48 bytes, so both uint32 tables start 4-byte aligned.
+    const uint64_t table_bytes = static_cast<uint64_t>(h.num_seq) * sizeof(uint32_t);
+    std::span<const uint32_t> seq_start_span(
+        reinterpret_cast<const uint32_t*>(cur.take(table_bytes, "sequence start table")), h.num_seq);
+    std::span<const uint32_t> seq_len_span(
+        reinterpret_cast<const uint32_t*>(cur.take(table_bytes, "sequence length table")), h.num_seq);
 
     std::vector<std::string_view> id_views;
-    id_views.reserve(num_seq);
     std::vector<std::string_view> desc_views;
-    desc_views.reserve(num_seq);
+    // Each record needs at least two length prefixes; bound the reservation
+    // by what the file can actually hold.
+    cur.require(static_cast<uint64_t>(h.num_seq) * 8, "sequence name table");
+    id_views.reserve(h.num_seq);
+    desc_views.reserve(h.num_seq);
 
-    for (size_t i = 0; i < num_seq; ++i) {
-        uint32_t id_len = 0;
-        std::memcpy(&id_len, ptr + offset, sizeof(uint32_t));
-        offset += sizeof(uint32_t);
-        id_views.emplace_back(reinterpret_cast<const char*>(ptr + offset), id_len);
-        offset += id_len;
-
-        uint32_t desc_len = 0;
-        std::memcpy(&desc_len, ptr + offset, sizeof(uint32_t));
-        offset += sizeof(uint32_t);
-        desc_views.emplace_back(reinterpret_cast<const char*>(ptr + offset), desc_len);
-        offset += desc_len;
+    for (size_t i = 0; i < h.num_seq; ++i) {
+        const auto id_len = cur.read<uint32_t>("sequence id");
+        id_views.emplace_back(reinterpret_cast<const char*>(cur.take(id_len, "sequence id")), id_len);
+        const auto desc_len = cur.read<uint32_t>("sequence description");
+        desc_views.emplace_back(reinterpret_cast<const char*>(cur.take(desc_len, "sequence description")), desc_len);
     }
 
-    std::span<const uint8_t> data_span(ptr + offset, static_cast<size_t>(total_len));
-    offset += static_cast<size_t>(total_len);
+    std::span<const uint8_t> data_span(cur.take(h.total_len, "sequence data"), static_cast<size_t>(h.total_len));
+    validate_sequence_layout(seq_start_span, seq_len_span, h.total_len);
 
-    Database db;
-    db.set_mmap_view(handle, data_span, seq_start_span, seq_len_span, std::move(id_views), std::move(desc_views));
+    const uint64_t offsets_bytes = (h.num_buckets + 1) * sizeof(uint32_t);
+    const uint64_t positions_bytes = h.num_pos * sizeof(uint32_t);
 
-    WordIndex idx;
-    const size_t offsets_bytes = static_cast<size_t>(num_buckets + 1) * sizeof(uint32_t);
-    const size_t positions_bytes = static_cast<size_t>(num_pos) * sizeof(uint32_t);
-
-    // Check if padded to 4-byte boundary
-    if (offset % sizeof(uint32_t) != 0) {
-        const size_t pad = sizeof(uint32_t) - (offset % sizeof(uint32_t));
-        if (offset + pad + offsets_bytes + positions_bytes <= total_file_size) {
-            offset += pad;
+    // Skip the alignment padding written by save() when present.
+    if (cur.offset() % sizeof(uint32_t) != 0) {
+        const size_t pad = sizeof(uint32_t) - cur.offset() % sizeof(uint32_t);
+        if (cur.remaining() >= pad + offsets_bytes + positions_bytes) {
+            cur.take(pad, "padding");
         }
     }
 
-    if (offset % sizeof(uint32_t) == 0 && offset + offsets_bytes + positions_bytes <= total_file_size) {
-        std::span<const uint32_t> offsets_span(reinterpret_cast<const uint32_t*>(ptr + offset), static_cast<size_t>(num_buckets + 1));
-        offset += offsets_bytes;
-        std::span<const uint32_t> positions_span(reinterpret_cast<const uint32_t*>(ptr + offset), static_cast<size_t>(num_pos));
-        idx.set_mmap_view(handle, k, max_occ, offsets_span, positions_span);
+    const uint8_t* offsets_ptr = cur.take(offsets_bytes, "k-mer offset table");
+    const uint8_t* positions_ptr = cur.take(positions_bytes, "k-mer position table");
+
+    WordIndex idx;
+    if (cur.offset() % sizeof(uint32_t) == 0) {
+        std::span<const uint32_t> offsets_span(reinterpret_cast<const uint32_t*>(offsets_ptr),
+                                               static_cast<size_t>(h.num_buckets + 1));
+        std::span<const uint32_t> positions_span(reinterpret_cast<const uint32_t*>(positions_ptr),
+                                                 static_cast<size_t>(h.num_pos));
+        validate_word_index(h.k, offsets_span, positions_span, h.total_len);
+        idx.set_mmap_view(handle, h.k, h.max_occ, offsets_span, positions_span);
     } else {
-        std::ifstream is(bidx_path, std::ios::binary);
-        is.seekg(static_cast<std::streamoff>(offset));
-        std::vector<uint32_t> offsets(static_cast<size_t>(num_buckets + 1));
-        std::vector<uint32_t> positions(static_cast<size_t>(num_pos));
-        read_span<uint32_t>(is, offsets);
-        read_span<uint32_t>(is, positions);
-        idx.set_owned(k, max_occ, std::move(offsets), std::move(positions));
+        // Unpadded legacy layout: the tables are misaligned, so copy them out.
+        std::vector<uint32_t> offsets(static_cast<size_t>(h.num_buckets + 1));
+        std::vector<uint32_t> positions(static_cast<size_t>(h.num_pos));
+        std::memcpy(offsets.data(), offsets_ptr, static_cast<size_t>(offsets_bytes));
+        if (positions_bytes > 0) {
+            std::memcpy(positions.data(), positions_ptr, static_cast<size_t>(positions_bytes));
+        }
+        validate_word_index(h.k, offsets, positions, h.total_len);
+        idx.set_owned(h.k, h.max_occ, std::move(offsets), std::move(positions));
     }
+
+    Database db;
+    db.set_mmap_view(handle, data_span, seq_start_span, seq_len_span, std::move(id_views), std::move(desc_views));
 
     return DatabaseIndex(std::move(db), std::move(idx));
 }
