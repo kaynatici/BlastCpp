@@ -950,7 +950,8 @@ void BlastServer::setup_routes() {
         if (!backend) {
             for (const auto& b : backend_registry_.list_all()) {
                 try {
-                    b->poll(job_id);
+                    // Probe only: poll() throws if this backend does not own job_id.
+                    static_cast<void>(b->poll(job_id));
                     backend = b;
                     break;
                 } catch (...) {}
