@@ -3,7 +3,7 @@
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg)](https://en.cppreference.com/w/cpp/20)
 [![CMake](https://img.shields.io/badge/CMake-3.20%2B-brightgreen.svg)](https://cmake.org/)
 [![Docker](https://img.shields.io/badge/Docker-Ready-blue.svg)](https://www.docker.com/)
-[![Tests](https://img.shields.io/badge/Tests-131%2F131%20Passed-success.svg)](#testing--continuous-integration)
+[![Tests](https://img.shields.io/badge/Tests-171%2F171%20Passed-success.svg)](#testing--continuous-integration)
 [![Sanitizers](https://img.shields.io/badge/Sanitizers-ASan%20%7C%20UBSan%20%7C%20TSan%20Clean-success.svg)](#testing--continuous-integration)
 [![Version](https://img.shields.io/badge/Release-v1.0-brightgreen.svg)](#license)
 
@@ -111,6 +111,7 @@ The search engine implements a polymorphic backend pattern through `SearchBacken
 - C++20 compliant compiler (GCC 13+, Clang 16+)
 - CMake 3.20+
 - OpenSSL (libssl-dev)
+- zlib (zlib1g-dev), used to read NCBI JSON2 results, which arrive as ZIP archives
 - pthread
 
 ### Build Instructions
@@ -181,17 +182,19 @@ Creates a CSR k-mer indexed binary database (`.bidx`) or multi-volume database (
 | :--- | :--- | :--- |
 | `--db <path>` | Path to database prefix (`.bidx` or `.nal`) | *Required* |
 | `--query <path>` | Path to query FASTA file | *Required* |
-| `--out <path>` | Output destination (`-` for stdout) | `stdout` |
+| `--out <path>` | Output file | `stdout` |
 | `--outfmt <fmt>` | Output format: `6` (TSV), `0` (Pairwise), `json` | `6` |
 | `--evalue <val>` | Expectation value (E-value) cutoff threshold | `10.0` |
 | `--strand <opt>` | Search strand: `both`, `plus`, `minus` | `both` |
-| `--word-size <k>` | K-mer seed length ($7 \le k \le 16$, or 28 for megablast) | DB index $k$ |
+| `--word-size <k>` | Seed word size ($7 \le k \le 13$, at least the database's $k$; `--fast` / `--task megablast` selects 28) | Database's $k$ |
 | `--dust <bool>` | Enable/disable DUST low-complexity masking | `true` |
-| `--x-drop <int>` | Ungapped extension X-dropoff parameter | `20` |
-| `--band-width <int>` | Gapped alignment band half-width ($W$) | `32` |
+| `--x-drop`, `--xdrop <int>` | Ungapped extension X-dropoff parameter | `20` |
+| `--band-width`, `--bandwidth <int>` | Gapped alignment band half-width ($W$) | `32` |
 | `--max-target-seqs <N>` | Maximum number of subject sequences to keep | `100` |
 | `--threads <N>` | Number of worker threads for parallel volume search | Hardware concurrency |
 | `--gap-trigger <bits>` | Minimum ungapped bit score for an HSP to be gapped-extended (`0` disables) | `27` |
+
+Search parameters are defined once for the CLI and the REST API (`include/blastcpp/search_params_schema.hpp`); `blastcpp search --help` lists all of them. Values are parsed strictly: `--xdrop 12abc` or `--max-target-seqs -1` are rejected with an error. A word size below the database's $k$ is rejected instead of being raised to $k$ silently.
 
 ---
 
@@ -207,10 +210,10 @@ Creates a CSR k-mer indexed binary database (`.bidx`) or multi-volume database (
 ### REST Endpoints
 - `GET /api/backends`: Enumerates registered backends (`local_engine`, `blastplus`, `ncbi_remote`), availability, and loaded databases.
 - `GET /api/databases`: Lists loaded databases for the specified backend (default: `local_engine`). Includes disk size and volume counts.
-- `POST /api/blast`: Submits an alignment job. JSON body: `{"query": "...", "db": "...", "backend": "local_engine", ...}`. Returns `{"job_id": "<uuid>"}`. The optional `"gap_trigger"` field (bits, `0`–`1000`) sets the gap trigger for `local_engine`. Request bodies are limited to 5 MB (HTTP 413).
+- `POST /api/blast`: Submits an alignment job. JSON body: `{"query": "...", "db": "...", "backend": "local_engine", ...}`. Returns `{"job_id": "<uuid>"}`. The optional `"gap_trigger"` field (bits, `0`–`1000`) sets the gap trigger for `local_engine`. Request bodies are limited to 5 MB (HTTP 413). A parameter with the wrong JSON type or an out-of-range value is answered with HTTP 400 naming the field (e.g. `Geçersiz parametre türü: word_size (tam sayı bekleniyor)`); FASTA queries containing non-nucleotide characters are rejected.
 - `GET /api/jobs/{id}`: Polls execution status (`queued`, `running`, `done`, `error`), percentage progress, stage description, and RTOE wait estimates.
-- `POST /api/jobs/{id}/cancel`: Cancels a queued or running job on any backend (see [Cancellation](#cancellation)). Cancelling a finished job leaves it unchanged.
-- `GET /api/jobs/{id}/result?format=json|tsv|txt`: Retrieves completed search results in JSON, TSV, or pairwise text format.
+- `POST /api/jobs/{id}/cancel`: Cancels a queued or running job on any backend (see [Cancellation](#cancellation)). Answers 200 when the job was cancelled, 409 with the job's status when it had already finished (it is left unchanged), and 404 for unknown jobs.
+- `GET /api/jobs/{id}/result?format=json|tsv|txt`: Retrieves completed search results in JSON, TSV, or pairwise text format. Errors: 404 unknown job, 400 job not finished yet, 500 job failed or was cancelled.
 - Static Web Assets: Serves `index.html`, `results.html`, `style.css`, and `app.js` at root `/`.
 
 ---
@@ -278,7 +281,9 @@ The web interface is pure HTML5/CSS3/Vanilla JavaScript with **zero external CDN
 | `limits.max_query_length` | integer | Maximum permissible query sequence length in nucleotides | `100000` |
 | `limits.max_concurrent_jobs` | integer | Maximum concurrent jobs in the local worker thread pool | `4` |
 | `limits.timeout_seconds` | integer | Execution timeout for external subprocesses and searches | `600` |
-| `limits.max_blastn_processes` | integer | Concurrency cap for external `blastn` subprocesses | `2` |
+| `limits.max_blastn_processes` | integer | Concurrency cap for external `blastn` subprocesses (at most 16) | `2` |
+| `limits.job_retention_seconds` | integer | How long finished jobs and their results stay available | `3600` |
+| `limits.max_stored_jobs` | integer | Maximum number of finished jobs kept per backend (oldest removed first) | `1000` |
 | `ncbi.email` | string | Mandatory contact email required by NCBI Usage Guidelines | *Empty* |
 | `ncbi.tool` | string | Tool identifier string submitted in NCBI requests | `"blastcpp"` |
 | `ncbi.base_url` | string | NCBI Common URL API endpoint | `https://blast.ncbi.nlm.nih.gov/Blast.cgi` |
@@ -307,6 +312,10 @@ When the server runs behind a reverse proxy (e.g. nginx), add the proxy's addres
 ### Index File Validation
 Every `.bidx` loader (memory-mapped and stream) checks each header field and section against the file size before using it, and verifies the index structure: sequence start/length pairs lie inside the sequence data, the k-mer bucket count matches the word size, the CSR offset table starts at 0, never decreases and ends at the position count, and every k-mer position lies inside the sequence data. A corrupted or truncated file is rejected with `Corrupted database index file: ...` instead of crashing or returning wrong hits. `Database::load` and `WordIndex::load` leave the object unchanged when a load fails.
 
+### Database Files
+- `.bidx` and `.nal` files are written to a temporary file and renamed into place, so rewriting a database that a running server has memory-mapped does not invalidate its mapping, and a failed write (e.g. disk full) leaves the previous file intact.
+- For multi-volume databases, the total length and sequence count used for statistics are summed from the loaded volumes; the alias file's `LENGTH` / `NSEQ` lines are not needed.
+
 ### Error Handling in Parallel Searches
 An error raised while searching queries or volumes in parallel (for example a query longer than `max_query_length`) is passed back to the caller after all worker threads have stopped, instead of terminating the process. The CLI reports it and exits with status 1; the server marks only the affected job as failed.
 
@@ -315,6 +324,16 @@ An error raised while searching queries or volumes in parallel (for example a qu
 - `local_engine`: the running search observes a `std::stop_token` and stops early; its result is never published afterwards.
 - `blastplus`: the running `blastn` process is killed together with its process group.
 - `ncbi_remote`: no further requests are made for the job, and a response that arrives after the cancel is ignored.
+
+Cancelling a job that has already finished does not change it (HTTP 409).
+
+### Job Retention
+Finished jobs (done, failed or cancelled) stay available for `limits.job_retention_seconds` after they finish, and at most `limits.max_stored_jobs` finished jobs are kept per backend (oldest removed first). Queued and running jobs are never removed, however long they run.
+
+### NCBI Remote Backend
+- Results requested with `FORMAT_TYPE=JSON2` arrive as a ZIP archive of JSON files; they are extracted (with size and CRC checks) and read in query order. Plain JSON responses are accepted as well.
+- Status polls and result downloads that fail with HTTP 408, 429 or 5xx, or return a page without a status line, are retried with exponential backoff (up to 5 times) instead of failing the job.
+- Jobs restored after a server restart keep their query names and lengths.
 
 ### Memory Bounds
 | Limit (`SearchParams`) | Purpose | Default |
@@ -349,6 +368,10 @@ As in NCBI BLAST+ blastn, only ungapped HSPs scoring at least 27 bits are passed
   Request bodies are limited to 5 MB. Requests with a larger `Content-Length` are rejected without buffering the body, and chunked bodies are read incrementally and cut off at the limit.
 - **Path Traversal Protection**:
   Strict regex validation (`^[A-Za-z0-9_.-]+$`) and `..` rejection on all database names and job identifiers.
+- **Unpredictable Job Identifiers**:
+  Job identifiers grant access to results, so every identifier is a version 4 UUID whose random bits come from the operating system's random source.
+- **Private Temporary Files**:
+  The query file handed to `blastn` is created exclusively with owner-only permissions (`0600`) and without following symbolic links.
 - **Safe Subprocess Invocation**:
   Starts `blastn` with `posix_spawnp` and a prepared argument vector, without invoking a shell, which eliminates command injection. No code runs in the child between fork and exec, output pipes are close-on-exec, the process group is set at spawn time, and (with glibc 2.34+) all descriptors above stderr are closed in the child so `blastn` does not inherit the server's sockets.
 
@@ -388,7 +411,7 @@ docker compose down
 
 ## Testing & Continuous Integration
 
-`blastcpp` includes an exhaustive Catch2 test suite (131 test cases, 26,693 assertions) verified across three compilation profiles. One test runs a real `blastn` search and is skipped when NCBI BLAST+ and its test database are not installed:
+`blastcpp` includes an exhaustive Catch2 test suite (171 test cases, 37,290 assertions) verified across three compilation profiles. One test runs a real `blastn` search and is skipped when NCBI BLAST+ and its test database are not installed:
 
 ```bash
 # Run test suite via CTest
@@ -404,9 +427,9 @@ python3 scripts/verify_sanitizer_matrix.py
 ### Verification Matrix Summary
 | Build Profile | Compiler Flags | Test Cases | Total Assertions | Sanitizer Status |
 | :--- | :--- | :--- | :--- | :--- |
-| **Normal (Release)** | `-O3 -DNDEBUG` | 131 / 131 Passed | 26,693 | Clean |
-| **ASan + UBSan** | `-fsanitize=address,undefined -g` | 131 / 131 Passed | 26,693 | 0 errors / 0 UB |
-| **ThreadSanitizer** | `-fsanitize=thread -g` (`setarch x86_64 -R`) | 131 / 131 Passed | 26,693 | 0 data races |
+| **Normal (Release)** | `-O3 -DNDEBUG` | 171 / 171 Passed | 37,290 | Clean |
+| **ASan + UBSan** | `-fsanitize=address,undefined -g` | 171 / 171 Passed | 37,290 | 0 errors / 0 UB |
+| **ThreadSanitizer** | `-fsanitize=thread -g` (`setarch x86_64 -R`) | 171 / 171 Passed | 37,290 | 0 data races |
 
 ---
 
@@ -433,22 +456,33 @@ blastcpp/
 ├── REPORT_PERFORMANCE.md         # Large-database benchmarking and profiling report
 ├── VERIFICATION_12c.md           # v1.0 verification evidence and test logs
 ├── include/blastcpp/             # Public C++20 header files
-│   ├── backend.hpp               # SearchBackend polymorphic interface & BlastPlusBackend
+│   ├── backend.hpp               # SearchBackend interface, job errors, AppConfig, BackendRegistry
+│   ├── backend_local.hpp         # LocalEngineBackend (clean-room engine)
+│   ├── backend_blastplus.hpp     # BlastPlusBackend (local NCBI blastn)
 │   ├── backend_ncbi.hpp          # NcbiRemoteBackend (NCBI Common URL API client)
+│   ├── blast_json.hpp            # Shared parser for BLAST JSON HSPs (outfmt 15 / JSON2)
+│   ├── database_registry.hpp     # Registry of loaded databases
 │   ├── dust.hpp                  # DUST low-complexity score & masking
 │   ├── encoding.hpp              # 2-bit/1-byte nucleotide encoding & packing
 │   ├── extend.hpp                # Ungapped X-drop extension
 │   ├── fasta.hpp                 # Streaming FASTA parser & writer
+│   ├── fileutil.hpp              # Atomic file replacement
 │   ├── gapped.hpp                # Banded Gotoh affine gapped alignment
 │   ├── index.hpp                 # Database sequence store, CSR WordIndex, .nal & mmap
+│   ├── job_manager.hpp           # Local jobs, thread pool
+│   ├── job_store.hpp             # Retention policy for finished jobs
 │   ├── output.hpp                # outfmt 6 TSV, outfmt 0 pairwise, JSON formatters
 │   ├── search.hpp                # Multi-threaded search pipeline & volume merging
-│   ├── server.hpp                # REST API, thread pool, and job queue
+│   ├── search_params_schema.hpp  # Search parameters shared by the CLI and the REST API
+│   ├── server.hpp                # HTTP server setup and REST routing
 │   ├── stats.hpp                 # Karlin-Altschul parameters, bit scores, E-values
-│   └── types.hpp                 # Core structs, constants, and enums
+│   ├── subprocess.hpp            # Running blastn (posix_spawnp, timeouts, cancellation)
+│   ├── types.hpp                 # Core structs, constants, and enums
+│   └── ziparchive.hpp            # In-memory ZIP reader for NCBI results
 ├── src/                          # C++ implementation source files
 │   ├── main.cpp                  # CLI executable entry point (makedb / search)
 │   ├── server_main.cpp           # HTTP server CLI entry point (blastcpp_server)
+│   ├── server_routes.cpp         # REST endpoint handlers
 │   └── ...                       # Implementation units (.cpp)
 ├── web/                          # Static zero-dependency web frontend (Turkish UI)
 │   ├── index.html                # Search portal & parameter controls
@@ -459,7 +493,7 @@ blastcpp/
 │   ├── smoke_test_web.sh         # End-to-end web server smoke test
 │   ├── verify_sanitizer_matrix.py# 3-run Normal/ASan/TSan assertion verifier
 │   └── ...
-└── tests/                        # Catch2 unit and integration test suite (131 tests)
+└── tests/                        # Catch2 unit and integration test suite (171 tests)
 ```
 
 ---
