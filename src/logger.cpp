@@ -184,6 +184,12 @@ RateLimiter::RateLimiter(size_t max_requests, std::chrono::seconds window, Clock
 RateLimiter::CheckResult RateLimiter::check_and_record(const std::string& ip) {
     std::lock_guard<std::mutex> lock(mutex_);
     auto now = clock_fn_();
+    // Drop clients whose whole history has expired, at most once per window,
+    // so the map stays bounded by the clients seen in the last window.
+    if (now - last_sweep_ > window_) {
+        sweep_expired_locked(now);
+        last_sweep_ = now;
+    }
     auto& history = requests_[ip];
 
     while (!history.empty() && (now - history.front() > window_)) {
@@ -200,6 +206,21 @@ RateLimiter::CheckResult RateLimiter::check_and_record(const std::string& ip) {
 
     history.push_back(now);
     return {true, 0};
+}
+
+void RateLimiter::sweep_expired_locked(std::chrono::system_clock::time_point now) {
+    for (auto it = requests_.begin(); it != requests_.end();) {
+        if (it->second.empty() || now - it->second.back() > window_) {
+            it = requests_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
+size_t RateLimiter::tracked_clients() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return requests_.size();
 }
 
 void RateLimiter::set_clock(ClockFn clock_fn) {

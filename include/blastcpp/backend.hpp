@@ -148,6 +148,9 @@ struct NcbiConfigSection {
 
 struct ServerConfigSection {
     std::vector<std::string> cors_allowed_origins;
+    /// Reverse proxies whose X-Forwarded-For header is honoured when
+    /// identifying clients for rate limiting. Empty: the header is ignored.
+    std::vector<std::string> trusted_proxies;
     size_t rate_limit_per_minute{60};
 };
 

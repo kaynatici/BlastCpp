@@ -8,6 +8,7 @@
 #include <iomanip>
 #include <iostream>
 #include <cctype>
+#include <algorithm>
 
 namespace blastcpp {
 
@@ -83,6 +84,34 @@ bool check_json_depth(const nlohmann::json& j, int max_depth = 10, int current_d
 }
 
 } // anonymous namespace
+
+std::string resolve_client_ip(
+    const std::string& remote_addr,
+    const std::string& forwarded_for,
+    const std::vector<std::string>& trusted_proxies
+) {
+    auto is_trusted = [&](std::string_view addr) {
+        return std::find(trusted_proxies.begin(), trusted_proxies.end(), addr) != trusted_proxies.end();
+    };
+    if (forwarded_for.empty() || !is_trusted(remote_addr)) {
+        return remote_addr;
+    }
+
+    std::string_view rest(forwarded_for);
+    while (!rest.empty()) {
+        const size_t comma = rest.rfind(',');
+        std::string_view entry = (comma == std::string_view::npos) ? rest : rest.substr(comma + 1);
+        rest = (comma == std::string_view::npos) ? std::string_view{} : rest.substr(0, comma);
+
+        while (!entry.empty() && std::isspace(static_cast<unsigned char>(entry.front()))) entry.remove_prefix(1);
+        while (!entry.empty() && std::isspace(static_cast<unsigned char>(entry.back()))) entry.remove_suffix(1);
+        if (entry.empty() || is_trusted(entry)) {
+            continue;
+        }
+        return std::string(entry);
+    }
+    return remote_addr;
+}
 
 // ---------------- DatabaseRegistry ----------------
 
@@ -446,6 +475,23 @@ BlastServer::~BlastServer() {
 }
 
 void BlastServer::setup_routes() {
+    // Reject oversized requests from their Content-Length before httplib
+    // reads the body into memory (its default limit is unbounded).
+    svr_->set_payload_max_length(kMaxRequestBodyBytes);
+    // httplib answers oversized requests itself with an empty body; give them
+    // the same JSON error as the handler-level check. Responses that already
+    // carry a body (all handler errors) are left untouched.
+    const httplib::Server::HandlerWithResponse error_handler =
+        [](const httplib::Request&, httplib::Response& res) {
+            if (res.status == 413 && res.body.empty()) {
+                res.set_content(nlohmann::json{{"error", "İstek boyutu çok büyük (maksimum 5 MB)"}}.dump(),
+                                "application/json; charset=utf-8");
+                return httplib::Server::HandlerResponse::Handled;
+            }
+            return httplib::Server::HandlerResponse::Unhandled;
+        };
+    svr_->set_error_handler(error_handler);
+
     // 1. Static file mount if web directory exists
     if (!config_.web_dir.empty() && std::filesystem::exists(config_.web_dir)) {
         svr_->set_mount_point("/", config_.web_dir.string());
@@ -550,21 +596,40 @@ void BlastServer::setup_routes() {
     });
 
     // 4. POST /api/blast
-    svr_->Post("/api/blast", [this](const httplib::Request& req, httplib::Response& res) {
-        // Request payload size limit (5 MB)
-        if (req.body.size() > 5 * 1024 * 1024) {
+    svr_->Post("/api/blast", [this](const httplib::Request& req, httplib::Response& res,
+                                    const httplib::ContentReader& content_reader) {
+        // Read the body incrementally and stop at the limit. A Content-Length
+        // above the limit is already rejected by set_payload_max_length
+        // without buffering; this also bounds chunked requests and requests
+        // without Content-Length, which httplib would otherwise buffer whole.
+        std::string body;
+        bool too_large = false;
+        const bool read_ok = content_reader([&](const char* data, size_t len) {
+            if (body.size() + len > kMaxRequestBodyBytes) {
+                too_large = true;
+                return false;
+            }
+            body.append(data, len);
+            return true;
+        });
+        // httplib sets 413 itself when Content-Length exceeds the limit.
+        if (too_large || res.status == 413) {
             res.status = 413;
             res.set_content(nlohmann::json{{"error", "İstek boyutu çok büyük (maksimum 5 MB)"}}.dump(), "application/json; charset=utf-8");
             return;
         }
+        if (!read_ok) {
+            res.status = 400;
+            res.set_content(nlohmann::json{{"error", "İstek gövdesi okunamadı"}}.dump(), "application/json; charset=utf-8");
+            return;
+        }
 
         // Per-client-IP rate limiting
-        std::string client_ip = req.remote_addr;
-        if (req.has_header("X-Forwarded-For")) {
-            client_ip = req.get_header_value("X-Forwarded-For");
-            auto comma = client_ip.find(',');
-            if (comma != std::string::npos) client_ip = client_ip.substr(0, comma);
-        }
+        const std::string client_ip = resolve_client_ip(
+            req.remote_addr,
+            req.get_header_value("X-Forwarded-For"),
+            app_config_.server.trusted_proxies
+        );
         auto rate_res = rate_limiter_->check_and_record(client_ip);
         if (!rate_res.allowed) {
             res.status = 429;
@@ -575,7 +640,7 @@ void BlastServer::setup_routes() {
 
         nlohmann::json req_json;
         try {
-            req_json = nlohmann::json::parse(req.body);
+            req_json = nlohmann::json::parse(body);
         } catch (...) {
             res.status = 400;
             res.set_content(nlohmann::json{{"error", "Geçersiz JSON formatı"}}.dump(), "application/json; charset=utf-8");
