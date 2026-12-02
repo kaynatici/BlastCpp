@@ -1,5 +1,48 @@
 # Part 12b Performance and Large-Database Report
 
+
+## 0. Current Results (2026-12-03 Full Validation)
+
+> [!NOTE]
+> This section adds current single-query scaling numbers. The sections below are the Part 12b
+> large-database study (579 Mb viral RefSeq), kept as a historical record; they predate the
+> linear-time re-extension of PR #17.
+
+**Run**: 2026-12-03, `python3 validation/run_validation.py --full` at commit `8a890fd`, seed 20261202.
+**Machine**: Intel Core i9-13980HX, WSL2 (Linux 6.6.87.2), NCBI BLAST+ 2.12.0, Python 3.12.3.
+**Parameters (both tools)**: blastn task, $k=11$, reward +2, penalty −3, gap 5/2, DUST on, one thread.
+**Raw data**: [`validation/reference/2026-12-03-full/results.json`](validation/reference/2026-12-03-full/results.json),
+interactive charts: [`report.html`](validation/reference/2026-12-03-full/report.html).
+
+Queries of 1 kb to 400 kb were cut from E. coli K-12 MG1655, mutated to 90% identity and
+searched against the whole genome. Time and memory are medians of 3 runs; memory is the peak
+resident set size reported by the OS for the search process.
+
+| Query | BLAST+ blastn | blastcpp | blastcpp (gap trigger off) |
+| :--- | :--- | :--- | :--- |
+| 1,000 bp | 0.02 s · 37 MB · 7 hits | 0.02 s · 43 MB · 7 hits | 0.18 s · 44 MB · 9 hits |
+| 5,000 bp | 0.02 s · 38 MB · 11 hits | 0.06 s · 46 MB · 11 hits | 1.06 s · 54 MB · 11 hits |
+| 20,000 bp | 0.03 s · 39 MB · 6 hits | 0.21 s · 56 MB · 6 hits | 5.75 s · 90 MB · 7 hits |
+| 100,000 bp | 0.11 s · 53 MB · 16 hits | 1.57 s · 101 MB · 16 hits | 97.90 s · 241 MB · 17 hits |
+| 400,000 bp | 0.32 s · 70 MB · 7 hits | 5.11 s · 231 MB · 7 hits | skipped |
+
+| Database build (E. coli, 4.6 Mb) | Time | Peak memory | Size on disk |
+| :--- | :--- | :--- | :--- |
+| BLAST+ `makeblastdb` | 0.04 s | 35 MB | 1.1 MB |
+| blastcpp `makedb` | 0.13 s | 58 MB | 38.1 MB |
+
+**Reading**:
+- blastcpp returns the same number of hits as BLAST+ at every query length.
+- It is about 14–16× slower than BLAST+ on long queries (100–400 kb). Time grows roughly
+  linearly between 100 kb and 400 kb (×3.3 for 4× the length); before PR #17 the 400 kb query
+  took 64 s.
+- The gap trigger is what keeps blastcpp practical: it speeds up the 100 kb search 62×
+  (97.9 s → 1.57 s) without losing any hit found by BLAST+.
+- The blastcpp database is about 35× larger on disk because it stores the precomputed $k$-mer
+  index next to the sequence; BLAST+ builds its lookup table at search time.
+
+---
+
 ## Executive Summary
 
 Part 12b delivers comprehensive performance optimizations and large-database support for `blastcpp`. Benchmarked against the full NCBI RefSeq viral representative genomes database (`ref_viruses_rep_genomes`: 19,558 sequences, 579,273,161 bp, 561 MB FASTA), `blastcpp` achieved:

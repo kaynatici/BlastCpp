@@ -3,7 +3,7 @@
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg)](https://en.cppreference.com/w/cpp/20)
 [![CMake](https://img.shields.io/badge/CMake-3.20%2B-brightgreen.svg)](https://cmake.org/)
 [![Docker](https://img.shields.io/badge/Docker-Ready-blue.svg)](https://www.docker.com/)
-[![Tests](https://img.shields.io/badge/Tests-171%2F171%20Passed-success.svg)](#testing--continuous-integration)
+[![Tests](https://img.shields.io/badge/Tests-176%2F176%20Passed-success.svg)](#testing--continuous-integration)
 [![Sanitizers](https://img.shields.io/badge/Sanitizers-ASan%20%7C%20UBSan%20%7C%20TSan%20Clean-success.svg)](#testing--continuous-integration)
 [![Version](https://img.shields.io/badge/Release-v1.0-brightgreen.svg)](#license)
 
@@ -411,7 +411,7 @@ docker compose down
 
 ## Testing & Continuous Integration
 
-`blastcpp` includes an exhaustive Catch2 test suite (171 test cases, 37,290 assertions) verified across three compilation profiles. One test runs a real `blastn` search and is skipped when NCBI BLAST+ and its test database are not installed:
+`blastcpp` includes an exhaustive Catch2 test suite (176 test cases, 37,536 assertions) verified across three compilation profiles. One test runs a real `blastn` search and is skipped when NCBI BLAST+ and its test database are not installed:
 
 ```bash
 # Run test suite via CTest
@@ -427,9 +427,9 @@ python3 scripts/verify_sanitizer_matrix.py
 ### Verification Matrix Summary
 | Build Profile | Compiler Flags | Test Cases | Total Assertions | Sanitizer Status |
 | :--- | :--- | :--- | :--- | :--- |
-| **Normal (Release)** | `-O3 -DNDEBUG` | 171 / 171 Passed | 37,290 | Clean |
-| **ASan + UBSan** | `-fsanitize=address,undefined -g` | 171 / 171 Passed | 37,290 | 0 errors / 0 UB |
-| **ThreadSanitizer** | `-fsanitize=thread -g` (`setarch x86_64 -R`) | 171 / 171 Passed | 37,290 | 0 data races |
+| **Normal (Release)** | `-O3 -DNDEBUG` | 176 / 176 Passed | 37,536 | Clean |
+| **ASan + UBSan** | `-fsanitize=address,undefined -g` | 176 / 176 Passed | 37,536 | 0 errors / 0 UB |
+| **ThreadSanitizer** | `-fsanitize=thread -g` (`setarch x86_64 -R`) | 176 / 176 Passed | 37,536 | 0 data races |
 
 ### Validation against NCBI BLAST+
 
@@ -502,7 +502,7 @@ blastcpp/
 │   ├── smoke_test_web.sh         # End-to-end web server smoke test
 │   ├── verify_sanitizer_matrix.py# 3-run Normal/ASan/TSan assertion verifier
 │   └── ...
-└── tests/                        # Catch2 unit and integration test suite (171 tests)
+└── tests/                        # Catch2 unit and integration test suite (176 tests)
 ```
 
 ---

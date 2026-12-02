@@ -5,6 +5,59 @@
 **Query Set**: 2,400 planted queries (3 lengths × 4 identity levels × 200 replicates; 50% Plus / 50% Minus strand)  
 **Ground-Truth Definition**: Detection at target database locus with correct strand and coordinate overlap $\ge 50\%$ of truth span.  
 
+
+## 0. Current Results (2026-12-03 Full Validation)
+
+> [!NOTE]
+> This section supersedes the headline numbers below. Sections 1–4 are the 2026-10-09 benchmark,
+> kept as a historical record; they used `-dust no`, a different query set and the code before
+> the Karlin-parameter, adaptive-band and sub-trigger fixes (PRs #16–#18).
+
+**Run**: 2026-12-03, `python3 validation/run_validation.py --full` at commit `8a890fd`, seed 20261202.
+**Machine**: Intel Core i9-13980HX, WSL2 (Linux 6.6.87.2), NCBI BLAST+ 2.12.0, Python 3.12.3.
+**Parameters (both tools)**: blastn task, $k=11$, reward +2, penalty −3, gap 5/2, DUST on, one thread.
+**Raw data**: [`validation/reference/2026-12-03-full/results.json`](validation/reference/2026-12-03-full/results.json),
+interactive charts: [`report.html`](validation/reference/2026-12-03-full/report.html).
+
+Fragments of 500 bp were cut from the database, mutated to a known identity (90% substitutions,
+10% single-base indels) and searched on a random strand. A query counts as found if a hit with
+$E \le 10^{-3}$ lands on the right sequence and overlaps the true locus by at least half the
+query length. 50 queries per identity level.
+
+**Synthetic database (400 × 5 kb, i.i.d.)**
+
+| Identity | BLAST+ blastn | blastcpp | blastcpp (gap trigger off) |
+| :--- | :--- | :--- | :--- |
+| 75–100% | 50/50 (100%) at every level | 50/50 (100%) at every level | 50/50 (100%) at every level |
+| 70% | 47/50 (94%) | 47/50 (94%) | 47/50 (94%) |
+| 65% | 37/50 (74%) | 37/50 (74%) | 41/50 (82%) |
+| 60% | 12/50 (24%) | 12/50 (24%) | 14/50 (28%) |
+| Off-target significant hits | 15 | 13 | 14 |
+| Search time (450 queries) | 0.52 s | 1.75 s | 16.76 s |
+
+**E. coli K-12 MG1655 genome (4.6 Mb)**
+
+| Identity | BLAST+ blastn | blastcpp | blastcpp (gap trigger off) |
+| :--- | :--- | :--- | :--- |
+| 75–100% | 50/50 (100%) at every level | 50/50 (100%) at every level | 50/50 (100%) at every level |
+| 70% | 49/50 (98%) | 49/50 (98%) | 49/50 (98%) |
+| 65% | 37/50 (74%) | 36/50 (72%) | 39/50 (78%) |
+| 60% | 15/50 (30%) | 14/50 (28%) | 16/50 (32%) |
+| Off-target significant hits | 8 | 10 | 11 |
+| Search time (450 queries) | 0.50 s | 2.09 s | 37.02 s |
+
+**Bit-score agreement** on the 795 loci both tools found: Pearson $r = 1.0000$, mean difference
+blastcpp − BLAST+ = +0.54 bit, median absolute difference 0.50 bit. BLAST+ prints bit scores
+above 99.9 as truncated integers in tabular output (for example 902.9 → `902`), so a mean offset
+of about half a bit is the expected display effect, not a scoring difference.
+
+**Reading**: on the synthetic database blastcpp matches BLAST+ query for query at every level.
+On E. coli it misses one query more than BLAST+ at 65% and at 60%; with 50 queries per level
+this is within sampling noise (one query = 2 percentage points). Turning the gap trigger off
+recovers a few extra queries at 60–65% identity at roughly 10–18× the search time.
+
+---
+
 ## 1. Executive Summary & Runtime
 
 | Tool / Configuration | Mode Description | Total Runtime (2,400 queries) | Latency per Query |
