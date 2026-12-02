@@ -111,6 +111,7 @@ if(BUILD_TESTING)
         tests/test_fasta.cpp
         tests/test_dust.cpp
         tests/test_index.cpp
+        tests/test_index_corruption.cpp
         tests/test_seed.cpp
         tests/test_extend.cpp
         tests/test_gapped.cpp
