@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>blastcpp - Arama Sonuçları</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header class="navbar">
+        <a href="index.html" class="brand">
+            <div class="brand-icon">B</div>
+            <div class="brand-text">
+                <h1>blastcpp</h1>
+                <span>Nükleotid BLAST Arama Motoru</span>
+            </div>
+        </a>
+        <nav class="nav-links">
+            <a href="index.html" class="btn btn-secondary btn-sm">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+                Yeni Arama
+            </a>
+        </nav>
+    </header>
+
+    <main class="container">
+        <!-- Loading State Card -->
+        <div id="loading-card" class="card card-loading">
+            <h2 class="status-heading" id="status-heading">Arama İşleniyor...</h2>
+            <p id="status-text" class="status-subtext">Lütfen bekleyiniz, hizalama hesaplanıyor.</p>
+            
+            <div class="progress-wrapper">
+                <div class="progress-container">
+                    <div id="progress-bar" class="progress-bar"></div>
+                </div>
+                <div class="progress-labels">
+                    <span id="stage-text">Aşama: Başlatılıyor</span>
+                    <span id="percent-text">0%</span>
+                </div>
+                <div id="ncbi-info-box" class="ncbi-info-box d-none">
+                    <div>NCBI İstek Kimliği (RID): <strong id="ncbi-rid">-</strong> (<a id="ncbi-link" href="#" target="_blank" rel="noopener noreferrer">NCBI Sayfasında Aç</a>)</div>
+                    <div id="ncbi-rtoe-box" class="ncbi-rtoe-box">Tahmini Bekleme Süresi (RTOE): <span id="ncbi-rtoe">-</span></div>
+                    <div class="ncbi-info-notice">Bu arama NCBI sunucularında çalışır, süre kuyruk yoğunluğuna bağlıdır.</div>
+                </div>
+
+                <!-- RTOE Warning Box -->
+                <div id="rtoe-warning-alert" class="alert alert-warning rtoe-alert d-none">
+                    <strong class="d-block mb-1">NCBI Sunucu Kuyruğu Yoğun</strong>
+                    <div id="rtoe-warning-msg">NCBI yoğun, tahmini süre beklenenden uzun. Beklemek ister misiniz?</div>
+                    <div class="rtoe-actions">
+                        <button id="btn-rtoe-cancel" class="btn btn-danger btn-sm">Aramayı İptal Et</button>
+                        <button id="btn-rtoe-continue" class="btn btn-secondary btn-sm">Beklemeye Devam Et</button>
+                    </div>
+                </div>
+
+                <!-- Loading Cancel Button -->
+                <div class="cancel-row">
+                    <button id="btn-cancel-job" class="btn btn-danger btn-sm btn-inline-icon">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>
+                        Aramayı İptal Et
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Error State Card -->
+        <div id="error-card" class="card d-none">
+            <div class="alert alert-danger mb-3">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+                <div id="error-card-msg">Bir hata oluştu.</div>
+            </div>
+            <a href="index.html" class="btn btn-primary">Yeni Arama Yap</a>
+        </div>
+
+        <!-- Results Section (Hidden until Done) -->
+        <div id="results-view" class="d-none">
+            <!-- Actions Toolbar -->
+            <div class="results-header-row">
+                <div>
+                    <h2 class="results-title">BLAST Arama Sonuçları</h2>
+                    <p class="job-meta-text" id="job-meta-text">İş Kimliği: -</p>
+                </div>
+                <div class="btn-group">
+                    <button id="btn-compare" class="btn btn-primary btn-sm btn-inline-icon">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 3 21 3 21 8"></polyline><line x1="4" y1="20" x2="21" y2="3"></line><polyline points="21 16 21 21 16 21"></polyline><line x1="15" y1="15" x2="21" y2="21"></line><line x1="4" y1="4" x2="9" y2="9"></line></svg>
+                        Karşılaştır
+                    </button>
+                    <a id="btn-download-tsv" href="#" class="btn btn-secondary btn-sm" download="blast_results.tsv">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                        TSV İndir
+                    </a>
+                    <a id="btn-download-json" href="#" class="btn btn-secondary btn-sm" download="blast_results.json">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                        JSON İndir
+                    </a>
+                    <a id="btn-download-txt" href="#" class="btn btn-secondary btn-sm" download="blast_results.txt">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                        Metin (TXT) İndir
+                    </a>
+                </div>
+            </div>
+
+            <!-- Query & Database Summary Card -->
+            <div class="card">
+                <div class="card-title">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+                    Sorgu ve Veritabanı Özeti
+                </div>
+                <div class="summary-grid">
+                    <div class="summary-item">
+                        <div class="summary-item-label">Sorgu Tanımı</div>
+                        <div class="summary-item-value break-all" id="summary-query-id">-</div>
+                    </div>
+                    <div class="summary-item">
+                        <div class="summary-item-label">Sorgu Uzunluğu</div>
+                        <div class="summary-item-value" id="summary-query-len">- bp</div>
+                    </div>
+                    <div class="summary-item">
+                        <div class="summary-item-label">Veritabanı</div>
+                        <div class="summary-item-value fs-base" id="summary-db-name">-</div>
+                    </div>
+                    <div class="summary-item">
+                        <div class="summary-item-label">Arama Motoru</div>
+                        <div class="summary-item-value fs-base" id="summary-engine">-</div>
+                    </div>
+                    <div class="summary-item">
+                        <div class="summary-item-label">Toplam Eşleşen Dizi</div>
+                        <div class="summary-item-value" id="summary-hit-count">0</div>
+                    </div>
+                </div>
+                <div id="summary-params-box" class="summary-params-box">
+                    <div><strong>Kelime Boyutu (k):</strong> <span id="param-k">-</span></div>
+                    <div><strong>E-Değeri Eşiği:</strong> <span id="param-evalue">-</span></div>
+                    <div><strong>Eşleşme/Uyuşmazlık:</strong> <span id="param-scores">+2 / -3</span></div>
+                    <div><strong>Boşluk Cezaları:</strong> <span id="param-gap">Açma 5, Uzatma 2</span></div>
+                    <div><strong>DUST Maskeleme:</strong> <span id="param-dust">Açık</span></div>
+                </div>
+            </div>
+
+            <!-- Graphic Summary Card -->
+            <div class="card graphic-card" id="graphic-summary-card">
+                <div class="card-title">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+                    Grafiksel Özet (Dağılım Haritası)
+                </div>
+                <div class="graphic-legend">
+                    <span class="legend-title">Bit Skoru Renk Skalası:</span>
+                    <span class="legend-item"><span class="legend-color score-lt-40"></span> &lt;40</span>
+                    <span class="legend-item"><span class="legend-color score-40-50"></span> 40–50</span>
+                    <span class="legend-item"><span class="legend-color score-50-80"></span> 50–80</span>
+                    <span class="legend-item"><span class="legend-color score-80-200"></span> 80–200</span>
+                    <span class="legend-item"><span class="legend-color score-ge-200"></span> &ge;200</span>
+                </div>
+                <div id="svg-container"></div>
+            </div>
+
+            <!-- Descriptions Table Card -->
+            <div class="card">
+                <div class="card-title">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
+                    Sonuç Tablosu (Eşleşen Diziler)
+                </div>
+                <div class="table-responsive">
+                    <table class="results-table" id="hits-table">
+                        <thead>
+                            <tr>
+                                <th data-sort="id">Hedef Dizi (ID) ↕</th>
+                                <th data-sort="desc">Açıklama ↕</th>
+                                <th data-sort="max_score">Maks Skor ↕</th>
+                                <th data-sort="total_score">Toplam Skor ↕</th>
+                                <th data-sort="cover">Sorgu Kapsamı ↕</th>
+                                <th data-sort="evalue">E-Değeri ↕</th>
+                                <th data-sort="pident">% Kimlik ↕</th>
+                                <th>Hizalama</th>
+                            </tr>
+                        </thead>
+                        <tbody id="hits-tbody">
+                            <!-- Populated dynamically via JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Pairwise Alignments Section -->
+            <div class="card">
+                <div class="card-title">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
+                    Hizalama Detayları (Pairwise Alignments)
+                </div>
+                <div id="alignments-container">
+                    <!-- Populated dynamically via JS -->
+                </div>
+            </div>
+
+            <!-- Attribution Footnote Card -->
+            <div id="results-footnote" class="card results-footnote">
+                <div class="footnote-content">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+                    <span id="footnote-text">Bu sonuç kendi motorumuzla üretilmiştir.</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Comparison Modal -->
+        <div id="compare-modal" class="modal modal-overlay d-none">
+            <div class="card modal-dialog">
+                <div class="modal-header">
+                    <h3 class="modal-title">Motor Karşılaştırması (Karşılaştır)</h3>
+                    <button id="btn-close-compare" class="modal-close-btn">&times;</button>
+                </div>
+                
+                <div id="compare-select-step">
+                    <p class="modal-desc">Bu sorguyu diğer bir BLAST motoru ile çalıştırıp sonuçları yan yana karşılaştırabilirsiniz.</p>
+                    <div class="mt-3">
+                        <label for="compare-backend-select" class="form-label d-block mb-1 fw-600">Karşılaştırılacak Motor:</label>
+                        <select id="compare-backend-select" class="form-control"></select>
+                    </div>
+                    <div id="compare-ncbi-warning" class="alert alert-warning mt-3 d-none">
+                        <strong>Dikkat:</strong> NCBI Remote araması gerçek NCBI sunucularına istek gönderir ve günlük kotanızdan harcar. Yoğunluğa bağlı olarak bekleme süresi uzayabilir.
+                    </div>
+                    <div class="modal-footer">
+                        <button id="btn-cancel-compare-modal" class="btn btn-secondary">Vazgeç</button>
+                        <button id="btn-start-compare" class="btn btn-primary">Karşılaştırmayı Başlat</button>
+                    </div>
+                </div>
+
+                <div id="compare-running-step" class="compare-step d-none text-center p-4">
+                    <div class="progress-container max-w-400 mx-auto mb-3">
+                        <div id="compare-progress-bar" class="progress-bar"></div>
+                    </div>
+                    <p id="compare-stage-text" class="status-subtext">Diğer motor çalıştırılıyor, lütfen bekleyiniz...</p>
+                </div>
+
+                <div id="compare-results-step" class="compare-step d-none">
+                    <div id="compare-summary-metrics" class="compare-metrics-grid"></div>
+                    <div class="table-responsive">
+                        <table class="results-table" id="compare-table">
+                            <thead>
+                                <tr>
+                                    <th>Hedef Dizi (ID)</th>
+                                    <th id="th-backend-a">Mevcut Motor</th>
+                                    <th id="th-backend-b">Karşılaştırılan Motor</th>
+                                    <th>Ortaklık Durumu</th>
+                                    <th>% Kimlik Farkı</th>
+                                    <th>Skor Oranı</th>
+                                </tr>
+                            </thead>
+                            <tbody id="compare-tbody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer class="footer">
+        <p>blastcpp &copy; 2026 — Modern C++20 Clean-Room Nucleotide Sequence Alignment Engine</p>
+    </footer>
+
+    <script src="app.js"></script>
+</body>
+</html>
